@@ -109,11 +109,12 @@ stateDiagram-v2
   Generating --> Stopped: Stop or timeout
   Clarifying --> Stopped: Stop
   Executing --> Stopped: Stop at microstep boundary
-  Stopped --> Ready: Retry from snapshot
-  Finished --> Ready: Retry from snapshot
+  Stopped --> Ready: Next turn from current room
+  Finished --> Ready: Next turn from current room
+  Ready --> Ready: Reset to starting snapshot
 ```
 
-Reset, changing lessons, model switching and closing invalidate the active request before aborting it. Late responses are ignored. Stop during inference discards uncommitted output; Stop during execution retains completed microsteps. After three clarification rounds, stop with a visible limit and offer revision/reset; do not auto-answer or start an unbounded loop. A subsequent Retry always restores the initial scenario snapshot, rather than continuing a partial world. Replays run in a separate read-only state and cannot overwrite live lesson progress.
+A lesson session is a sequence of turns; each Run starts one. Each turn's request describes the current world, so the robot continues from wherever the previous turn left it, and the conversation (clarification transcript) starts fresh each turn. Reset restores the starting snapshot and the turn count; switching to a different model does the same, so a score always belongs to one model. Reset, changing lessons, model switching and closing invalidate the active request before aborting it. Late responses are ignored. Stop during inference discards uncommitted output; Stop during execution retains completed microsteps, which then carry into the next turn. After three clarification rounds, stop with a visible limit and offer revision/reset; do not auto-answer or start an unbounded loop. The private evaluator runs over the session's full event history after every turn. Replays run in a separate read-only state and cannot overwrite live lesson progress.
 
 Proposed inference timeout: 60 seconds, with elapsed-time status and immediate Stop available. If abort does not actually stop generation within a short verified grace period, kill/restart the owned sidecar. Do not start another generation while the old one still consumes resources. Treat a restart as loading, not ready.
 
@@ -125,11 +126,11 @@ Serialize writes inside the owning host. Retain ownership until pending writes/t
 
 Use versioned local JSON records with atomic temp-file replacement and a last-known-good backup. Store preferences/progress separately from model files and attempt records. Keep the latest 20 attempts by default; pinned comparison attempts are exempt within a separate explicit storage limit. Offer deletion and manual export. No telemetry or automatic support upload.
 
-An attempt records IDs, timestamps, starting snapshot, scenario/evaluator/schema/prompt versions, model identity and artifact digest, runtime/configuration identity, original instruction, optional player prediction, clarification transcript, normalized output, validation findings, ordered executed events, result and measured timings. Token counts are optional diagnostics, not a required player metric. Do not persist hidden reasoning or unbounded raw runtime logs.
+A session records its starting snapshot, the model and multiplier, its ordered turns, the objective result and the score. Each turn (attempt) records IDs, timestamps, the world it started from, scenario/evaluator/schema/prompt versions, model identity and artifact digest, runtime/configuration identity, original instruction, optional player prediction, clarification transcript, normalized output, validation findings, ordered executed events, result and measured timings. Token counts are optional diagnostics, not a required player metric. Do not persist hidden reasoning or unbounded raw runtime logs.
 
 Replaying stored validated events requires no inference. For the current event version, validate the trace and apply it to the saved snapshot. If an old version is unsupported, retain its readable text summary and explain that replay is unavailable. Never reinterpret old events through new rules without a migration. Crash recovery restores saved completed records and opens the lesson at its start; it does not resume half a plan.
 
-Prompt comparison fixes model/configuration, room and starting context and highlights instruction differences. Model comparison fixes room, instruction, transcript and generic rules; unavoidable model-specific formatting/settings are displayed in details. Report one run as one observation. Seeds and temperature do not guarantee cross-device deterministic model output.
+Prompt comparison fixes model/configuration, the turn's starting room and context, and highlights instruction differences. Model comparison fixes room, instruction, transcript and generic rules; unavoidable model-specific formatting/settings are displayed in details. Report one run as one observation. Seeds and temperature do not guarantee cross-device deterministic model output.
 
 ## Failure taxonomy
 

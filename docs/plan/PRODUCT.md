@@ -4,7 +4,7 @@
 
 Help a beginner experience how instructions, missing information, constraints and model limitations affect an AI system's behavior. The learner should leave able to name a target, state an important constraint, recognize when clarification is useful, and check the result instead of trusting confident text.
 
-The learning loop is the product. The robot makes consequences visible and inviting; model switching makes differences inspectable. For Gecko Road, the finished project should demonstrate AI interaction design, controlled execution, evaluation and a polished local delivery experience. Adoption, educational effectiveness and hiring value remain hypotheses until observed.
+The learning loop is the product. The player prompts the robot toward a goal; the robot interprets each prompt into a small set of bounded actions and the game carries them out. Each Run is a turn, the room keeps whatever progress the robot made, and reaching the goal in fewer turns scores more, multiplied by the chosen model's difficulty: weaker models carry a higher multiplier. The robot makes consequences visible and inviting; model switching makes differences inspectable. For Gecko Road, the finished project should demonstrate AI interaction design, controlled execution, evaluation and a polished local delivery experience. Adoption, educational effectiveness and hiring value remain hypotheses until observed.
 
 Initial audience: curious adults and older learners able to type short English instructions on a personal computer. English-only teaching copy and evaluation initially. Do not market this as a validated children's curriculum or comprehensive explanation of all AI.
 
@@ -17,7 +17,8 @@ Initial audience: curious adults and older learners able to type short English i
 | Lessons | Specificity, constraints and clarification | Three configurations of the same room; no level editor |
 | Instruction | Short text, optional prediction, Run, Stop, clarification reply | One active request; bounded conversation per attempt |
 | Feedback | Objective status, concise factual explanation, proposed versus executed actions | Authored feedback from game events; optional details drawer |
-| Retry | Restore the same starting room, edit the instruction, preserve the prior attempt | Immutable starting snapshot; no complex undo tree |
+| Turns | Each Run is one turn from the room's current state; partial progress stays; Reset restores the starting room and starts a new count | Immutable starting snapshot plus the ordered turns of the session; no undo tree |
+| Score | On a met objective: fewer turns score more, times the model's multiplier; unmet scores nothing; best score per lesson and model kept locally | One authored formula; multipliers fixed in the bundled catalog; no online board |
 | Prompt comparison | Changed wording, matched configuration, paired outcomes and replay | Two cards and one shared replay viewport |
 | Model comparison | Select another installed model and rerun from identical input context | Sequential runs; only one loaded model |
 | Progress | Remember completed lessons, settings and recent attempts locally | Versioned JSON files; no accounts or database server |
@@ -30,12 +31,12 @@ A tiny catalog should contain qualified Light and Balanced choices. An optional 
 ### First session
 
 1. Open a normal desktop application. A short explanation says the selected model downloads once and then runs locally. Show the expected download and disk requirements before consent.
-2. Model chooser presents Light, Balanced and, if qualified, Larger. Show actual model names, recommendations tied to tested hardware, size and details. Unsupported/unmeasured hardware gets uncertainty, not a false compatibility badge.
+2. Model chooser presents Light, Balanced and, if qualified, Larger, each with its score multiplier as the difficulty. Show actual model names, recommendations tied to tested hardware, size and details. Unsupported/unmeasured hardware gets uncertainty, not a false compatibility badge.
 3. The player explicitly starts one download. A progress view can be canceled. Verification and loading are distinct stages. Failure preserves completed files and offers a relevant recovery.
 4. Open lesson 1. The room, goal and input are immediately visible. One short cue explains inspecting object labels. No mandatory tutorial slideshow.
 5. Type an instruction and optionally predict a target/action. Run generates a plan, clarification or cannot-complete response. A valid plan plays automatically in the harmless sandbox; no extra approval per movement.
 6. The player observes a result or answers a question. Feedback distinguishes the model's output from the game rules and the actual result.
-7. Retry restores the room and opens the instruction for revision. Compare the last two attempts. Continue to the next lesson when ready; all lessons remain selectable.
+7. If the goal is not met, the next Run continues from where the robot stopped; Reset restores the starting room and the turn count. Meeting the goal shows turns, multiplier and score. Compare turns or sessions. Continue to the next lesson when ready; all lessons remain selectable.
 
 ### Returning session
 
@@ -53,13 +54,14 @@ The model badge stays visible in play and replay. Comparing model responses is n
 - No keyword-based substitution of fake model behavior. Fixture responses belong to development tests or explicitly labeled demonstrations.
 - No forced failure for vague wording. Clarification, a correct guess, a wrong selection and inability are all possible observations.
 - No fabricated thought process. Show structured interpretation, selected references, submitted plan and execution trace. Label these as outputs, not access to internal reasoning.
-- State explicitly: this game supplies a structured description of the room; the model is not seeing pixels. Changing prompts does not train or update model weights. Retry resets conversation context as specified.
+- State explicitly: this game supplies a structured description of the room; the model is not seeing pixels. Changing prompts does not train or update model weights. Each turn starts a fresh conversation about the current room; only the room carries over.
 - Distinguish hard world rules from constraints the player must communicate. Game enforcement does not prove the model understood a constraint.
 - No score for longer prompts. No guarantee that good instructions always work. No latency or model-quality claims inferred from model size alone.
+- The score counts turns and the model's measured difficulty, nothing else. Answering the robot's question within a turn costs nothing, so asking is never penalized. Multipliers come from qualification results, and the game says plainly that small models vary run to run, so one score is one observation.
 
 ## Not in v1
 
-Additional rooms, procedural levels, physics, free camera, building mechanics, voice input/output, model training, fine-tuning, multiplayer, avatars/skins, leaderboards, accounts, cloud saves, cloud inference, telemetry, in-app purchases, a model marketplace, user-supplied model URLs, multi-agent orchestration and a reusable creation-engine platform.
+Additional rooms, procedural levels, physics, free camera, building mechanics, voice input/output, model training, fine-tuning, multiplayer, avatars/skins, online leaderboards or score sharing, accounts, cloud saves, cloud inference, telemetry, in-app purchases, a model marketplace, user-supplied model URLs, multi-agent orchestration and a reusable creation-engine platform.
 
 Provide context, define success and recognize limits remain later standalone lessons. Brief reminders about context and limitations belong throughout v1 without turning into three extra lesson implementations.
 

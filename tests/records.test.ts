@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { runPlan } from "../src/domain/world.ts";
 import { createFirstRoom, scriptedDelivery } from "../src/lessons/first-room.ts";
-import { addTurn, emptyProgress, emptySessions, KEEP_TURNS, parseProgress, parseSessions, recordBest, replayFrames } from "../src/storage/records.ts";
-import type { TurnRecord } from "../src/storage/records.ts";
+import { PROTOCOL_VERSION } from "../src/inference/contract.ts";
+import { PROMPT_VERSION } from "../src/inference/request.ts";
+import { addTurn, emptyProgress, emptySessions, KEEP_TURNS, parseProgress, parseSessions, recordBest, replayAdvance, replayFinished, replayFrames,
+  replayWorld, sameRequestContract } from "../src/storage/records.ts";
+import type { Replay, TurnRecord } from "../src/storage/records.ts";
 
 const room = createFirstRoom();
 const actions = scriptedDelivery("cube-a");
@@ -39,6 +42,25 @@ describe("saved records", () => {
     const tampered = frames.map((f, i) => i === 2 ? { ...f, world: { ...f.world, energy: 99 } } : f);
     expect(replayFrames(record({ frames: tampered }))).toBeNull();
     expect(replayFrames(record({ reply: null, frames: [] }))).toBeNull();
+  });
+  it("advances replay only when its current world is shown", () => {
+    const start: Replay = { record: record(), frames, index: 0 };
+    expect(replayWorld(start)).toBe(room);
+    // A settle from an interrupted animation reports another world and must not skip a step.
+    expect(replayAdvance(start, frames[2]!.world)).toBe(start);
+    const one = replayAdvance(start, room);
+    expect(one.index).toBe(1);
+    expect(replayWorld(one)).toBe(frames[0]!.world);
+    let r = start;
+    while (r.index < frames.length) r = replayAdvance(r, replayWorld(r));
+    expect(replayFinished(r, frames[frames.length - 2]!.world)).toBe(false);
+    expect(replayFinished(r, replayWorld(r))).toBe(true);
+    expect(replayAdvance(r, replayWorld(r))).toBe(r);
+  });
+  it("rebuilds a saved request only under its own prompt and protocol", () => {
+    expect(sameRequestContract(record({ promptVersion: PROMPT_VERSION, protocol: PROTOCOL_VERSION }))).toBe(true);
+    expect(sameRequestContract(record({ promptVersion: "p0-old", protocol: PROTOCOL_VERSION }))).toBe(false);
+    expect(sameRequestContract(record({ promptVersion: PROMPT_VERSION, protocol: "tiny-robot-reply/0" }))).toBe(false);
   });
   it("rejects malformed records before rendering while retaining valid turns", () => {
     for (const bad of [{ version: 1 }, { ...record(), instruction: null }, { ...record(), frames: null },

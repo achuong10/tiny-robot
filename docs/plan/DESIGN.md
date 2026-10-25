@@ -13,9 +13,9 @@ The room should feel like a small tactile toy on a desk: warm stone floor, soft 
 | Surface | Composition | Essential controls |
 | --- | --- | --- |
 | Model setup | Three restrained model cards and one selected details panel | Download, cancel, use installed model, license/details |
-| Play | Slim header; large room on left; goal card on right; wide input below | Lesson picker, model badge, Run/Stop, Reset, Compare |
+| Play | Slim header; large room on left; goal card on right; wide input below | Lesson picker, model badge with multiplier, turn count, Run/Stop, Reset, Compare |
 | Clarification | Short question beside robot and mirrored near input | Text reply; chips only for model-returned valid option IDs |
-| Result | Room remains visible; goal card shows outcome; optional details drawer | Revise and retry, Compare, next lesson |
+| Result | Room remains visible; goal card shows outcome; optional details drawer | Next turn or Reset, score on a met goal, Compare, next lesson |
 | Comparison | Two compact attempt summaries above one shared replay room | A/B replay toggle, play/pause, step, changed wording |
 | Model management | Installed/downloadable catalog and disk status | Switch, remove, retry download; leave progress intact |
 

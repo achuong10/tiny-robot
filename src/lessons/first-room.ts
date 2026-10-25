@@ -12,12 +12,14 @@ export function createFirstRoom(): World {
     walls: [], zones: {},
   };
 }
-export const deliveryFixture: readonly Action[] = [
-  { kind: "move_to", targetId: "cube-a", avoidZoneIds: [] },
-  { kind: "pick_up", objectId: "cube-a" },
+// Scripted delivery of one cube to Dock 1; not model output.
+export const scriptedDelivery = (cubeId: string): readonly Action[] => [
+  { kind: "move_to", targetId: cubeId, avoidZoneIds: [] },
+  { kind: "pick_up", objectId: cubeId },
   { kind: "move_to", targetId: "dock-1", avoidZoneIds: [] },
   { kind: "place", destinationId: "dock-1" },
 ];
+export const deliveryFixture: readonly Action[] = scriptedDelivery("cube-a");
 export function objectiveComplete(world: World): boolean {
   const cube = world.cubes.find(c => c.id === "cube-a");
   const dock = world.docks.find(d => d.id === "dock-1");

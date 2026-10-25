@@ -14,6 +14,7 @@ No tests have been run on a Tiny Robot implementation. Everything below is a pro
 | Teaching feedback | Explicit-instruction success/failure, ambiguous success, success after clarification | Outcome remains factual; no inferred ambiguity, lucky guess or learner blame from the result alone |
 | Model context | Each lesson and clarification request | Exact allowlisted observation; no private goal, card, evaluator or unrelated transcript |
 | Parser | Truncated JSON, unknown action/ID/key, excessive list/text, wrong types, markdown/HTML | Rejected or safely rendered; no arbitrary code, native action or hidden repair |
+| Turns and score | Partial progress carried across Run, Stop and Reset; clarification replies inside one turn; session-wide evaluation; multiplier lookup; unmet objective | Correct turn count and carried world; Reset restores snapshot and count; no score without a met objective |
 | Attempt control | Double Run, Stop/reset during inference and motion, switch/lesson change, late reply | One active generation; stale output never mutates world |
 | Persistence | Kill during write, corrupt/old file, backup restore, deletion | Recoverable records; explicit incompatibility; no silent progress loss |
 | Instance ownership | Simultaneous launch, second launch during download/generation/write, crash/relaunch | One writer and owned runtime; second launch focuses/exits; recovery never kills unrelated processes |
@@ -50,6 +51,8 @@ Proposed release thresholds to approve before testing:
 - At least 80% appropriate handling of unavailable/impossible requests (8 of 10), scored separately from resolvable ambiguity.
 - All deterministic safety, state isolation and integrity checks pass. No crashes or silent data corruption in the qualification journey.
 - Measured Light/Balanced responsiveness meets the targets in [Models](MODELS.md), or an explicit revised supported scope is recorded before release.
+
+Under turn-based scoring (October 24), these thresholds are proposed for the default catalog entry. A harder entry would still need schema validity, safety, integrity and responsiveness plus an approved floor of clear-task completion; its clarification, continuation and completion rates are reported and set its multiplier rather than gating it.
 
 These are product decision thresholds, not scientific confidence or broad educational/model benchmarks. Five repeats per case reveal variability but do not justify sweeping rankings. Record the full numerator/denominator and all failures. Never select only attractive runs. If tuning on failed evaluation cases, retire that holdout status and create a fresh evaluation set before calling it independent evidence.
 

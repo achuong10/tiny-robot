@@ -6,7 +6,7 @@
 **Current home:** `tiny-robot/docs/plan/`  
 **Migration:** Complete folder and selected art reference copied from the website repository. This copy is now canonical.
 
-Tiny Robot is a small, attractive local game that teaches people to communicate with an instruction-following AI. Give a robot instructions, watch what it actually does, revise the wording, and compare attempts or local models.
+Tiny Robot is a small, attractive local game that teaches people to communicate with an instruction-following AI. Give a robot instructions, watch what it actually does, revise the wording, and compare attempts or local models. Players prompt the robot to each goal over turns; fewer turns score more, multiplied by the chosen model's difficulty (Alex, October 24; see [Decisions](DECISIONS.md)).
 
 The finished first version is **one polished room, three lessons, a curated local-model setup flow, and replay/comparison**. A one-lesson prototype is a feasibility checkpoint, not the finished product. The other three teaching concepts are a later expansion, not hidden first-release requirements.
 

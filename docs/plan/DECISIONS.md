@@ -13,6 +13,7 @@
 | Cross-platform Windows, Linux and macOS desktop delivery | Alex, October 23 | Windows primary testing; investigate Linux desktop VM; arrange macOS access and qualify each target separately |
 | No fixed project time or resource-budget caps | Alex, October 23 | Remove the proposed 16-hour gate; estimates inform planning and quality determines completion |
 | Alex creates the repository and migrates the ready package | Alex, October 23 | Finish documentation first; agents do not create the repo or start the app in the website checkout |
+| Players prompt the robot to a goal over turns, scored by turns and model difficulty | Alex, October 24 | Each Run is one turn. The room keeps the robot's partial progress between turns; Reset restores the start. A met objective scores more for fewer turns, multiplied by the model's multiplier (weaker models multiply more, acting as the difficulty setting); an unmet objective scores nothing. The three lessons stay teaching levels with this score on top |
 
 The existing brief proposes three initial lessons: specificity, constraints and clarification. This package preserves and details that boundary. Context, defining success and a dedicated limits lesson are later candidates. No paid product or public release is implied.
 
@@ -30,6 +31,9 @@ The existing brief proposes three initial lessons: specificity, constraints and 
 | One replay viewport with A/B summaries | Preserves meaningful comparison with less graphics/UI work | User observation establishes a need for simultaneous views |
 | JSON files, no server/database | Small local state and easy recovery | Proven data volume/concurrency requires change |
 | Linux desktop VM on the available Windows host | Provides a practical additional desktop test environment | Host resources, graphics or guest behavior require another testing method |
+| Multiplier per catalog entry, derived from its frozen qualification results and fixed in the bundled catalog | Ties difficulty to measured capability rather than parameter count; stable across sessions | Qualification shows multipliers that misrank models on actual lessons |
+| Clarification required for the default catalog entry only; measured, not gated, for harder entries | Weak models are the difficulty setting, but the clarification lesson needs one model that asks | Lesson 3 cannot be taught on the default model |
+| Scores stay local: best score per lesson and model, no online board | Matches the no-accounts, no-telemetry, no-leaderboard scope | A future release adds sharing deliberately |
 
 These are recommendations in a complete plan. Do not label them founder-approved technical decisions until Alex selects the bounded implementation or a later decision records acceptance.
 
@@ -44,6 +48,7 @@ These are recommendations in a complete plan. Do not label them founder-approved
 | Is the complete build worth its revised effort? | P3 onward | Review P0-P2 evidence and revised estimate |
 | What code/art license and distribution channel? | Public source/binary release | Keep private until rights and release decision are settled |
 | Are Larger or audio needed now? | Additional scope | Defer unless specifically selected; Linux/macOS are already selected targets |
+| Exact score formula, multiplier values and handling of lucky runs | P3 scoring UI; multipliers before release | Draft the formula with the first complete lesson; set multipliers from frozen qualification; decide whether to keep best score only or show a range |
 
 ## Change rules
 
@@ -56,3 +61,5 @@ Keep design targets distinct from test results, implementation status and public
 October 22, 2026: expanded the selected brief into a portable product, lesson, interaction, architecture, runtime, delivery and verification plan at Alex's request. No app implementation, compatibility result, code-license decision, repository creation or release is claimed.
 
 October 23, 2026: Alex selected cross-platform desktop scope with primarily Windows testing, suggested Linux virtualization, removed project caps, and retained repository creation/migration ownership. Hardware/platform test results remain unrecorded. Runtime safety bounds, responsiveness targets and release verification remain product requirements rather than project-effort limits.
+
+October 24, 2026: after the P1 smoke runs showed that small models rarely ask clarifying questions, Alex set the core loop: players prompt the robot to a goal over turns (one Run per turn), the room keeps partial progress, and a met objective scores by turns times a model difficulty multiplier. Lessons remain teaching levels. This replaces the earlier no-score progression and the rule that every retry restores the starting room. The multiplier source, the clarification requirement by tier and local-only scores are recommendations above, not yet approved.

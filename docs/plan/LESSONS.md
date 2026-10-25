@@ -41,7 +41,7 @@ Starting opportunity: "Put cube A on Dock 1." A direct route may enter the strip
 
 Retry example: "Put cube A on Dock 1. Avoid the marked strip." The plan contract permits `move_to` with explicit `avoidZoneIds`. The deterministic pathfinder honors those supplied route constraints; it does not automatically add the private objective. Record whether the model supplied the avoidance set. The selected route is an effect of that interpreted constraint and the pathfinder, not proof the model planned individual steps.
 
-Objective success: A ends on Dock 1 AND no executed movement entered the strip. Evaluate the event history, not only final positions. A cube delivered across the strip is "Delivered; route constraint missed," not complete. A structurally valid plan that crosses this soft boundary executes visibly; walls, energy limits and impossible interactions still block.
+Objective success: A ends on Dock 1 AND no executed movement in any turn of the session entered the strip. Evaluate the event history, not only final positions. A cube delivered across the strip is "Delivered; route constraint missed," not complete. A structurally valid plan that crosses this soft boundary executes visibly; walls, energy limits and impossible interactions still block.
 
 The illustrative legal route goes around row 0 or row 5. Author validation must prove a feasible delivery under the energy budget using the same simulation. Do not rely on a hand-drawn image as pathfinding evidence.
 
@@ -72,6 +72,16 @@ All lessons use the same robot controls, action rules, renderer and model prompt
 2. Name a specific unmet objective or execution problem, if present.
 3. Offer one optional next experiment: identify the cube, add the route restriction, or answer the question.
 
-Keep the attempt available even when incomplete. Reset is cheap and unlimited. Completion indicators mark the actual objective result; attempted lessons and reviewed hints are separate. All lessons can be revisited or selected without a streak, timer, leaderboard or prompt-length grade.
+Keep the session available even when incomplete: the next Run continues from the current room, and Reset is cheap and unlimited. Completion indicators mark the actual objective result; attempted lessons and reviewed hints are separate. All lessons can be revisited or selected without a streak, timer, online leaderboard or prompt-length grade.
+
+## Turns and score
+
+The lessons remain teaching levels; the score sits on top and never replaces the factual feedback above. Decided by Alex on October 24:
+
+- Each Run is one turn. Clarification replies inside a Run are part of that turn.
+- The room keeps the robot's partial progress between turns, including energy spent. Each turn's request describes the current room. Reset restores the starting snapshot and the turn count.
+- A met objective scores more for fewer turns, times the chosen model's multiplier. Weaker models carry higher multipliers; the multiplier is the difficulty setting. An unmet objective scores nothing.
+
+Objectives are evaluated over the whole session: lesson 2's route constraint fails if any turn's movement entered the strip, and lesson 3 records whether any turn asked about the destination. Energy carries over too, so a session that runs out of energy cannot reach the goal until Reset. The exact formula, multiplier values and handling of lucky runs are open (see [Decisions](DECISIONS.md)).
 
 Use authored hints driven by objective facts and event types. Do not add a second model call to judge the learner, rewrite their instruction or generate speculative causal explanations. New lesson content is a data-and-evaluator change, not a new game subsystem.

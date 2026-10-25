@@ -17,6 +17,32 @@ const ticket = (s: Attempt) => { if (!s.pending) throw new Error("no pending req
 const runAll = (s: Attempt) => { while (s.phase === "executing") s = reduce(s, { type: "advance" }); return s; };
 
 describe("attempt lifecycle", () => {
+  it("preserves the lesson across runtime failure and reload, rejecting stale replies", () => {
+    let s = apply(fresh(), { type: "run", instruction: "Go", requestId: "r1" });
+    s = apply(s, { type: "reply", ticket: ticket(s), raw: deliver }, { type: "advance" }, { type: "advance" }, { type: "stop" });
+    const partial = s.world;
+    s = reduce(s, { type: "run", instruction: "Finish", requestId: "r2" });
+    const old = ticket(s);
+    s = reduce(s, { type: "failure", ticket: old, message: "crashed" });
+    const outcome = s.outcome;
+    s = reduce(s, { type: "runtime", modelSessionId: null });
+    expect(s.world).toBe(partial);
+    expect(s.turns).toBe(2);
+    expect(s.outcome).toBe(outcome);
+    expect(reduce(s, { type: "run", instruction: "Finish", requestId: "r3" }).notice).toBe("No model is ready.");
+    s = reduce(s, { type: "runtime", modelSessionId: "session-2" });
+    expect(s.world).toBe(partial);
+    expect(s.turns).toBe(2);
+    expect(s.outcome).toBe(outcome);
+    s = reduce(s, { type: "run", instruction: "Finish", requestId: "r3" });
+    expect(s.turns).toBe(3);
+    expect(pendingRequest(s)?.ticket.modelSessionId).toBe("session-2");
+    expect(reduce(s, { type: "reply", ticket: old, raw: deliver })).toBe(s);
+    s = runAll(reduce(s, { type: "reply", ticket: ticket(s), raw: JSON.stringify({ kind: "plan", interpretation: "Finish.",
+      actions: [{ kind: "move_to", targetId: "dock-1", avoidZoneIds: [] }, { kind: "place", destinationId: "dock-1" }] }) }));
+    expect(objectiveComplete(s.world)).toBe(true);
+    expect(s.world.energy).toBe(33);
+  });
   it("runs a valid plan through executing to a finished delivery", () => {
     let s = apply(fresh(), { type: "run", instruction: "Put Red cube A on Dock 1.", requestId: "r1" });
     expect(s.phase).toBe("generating");

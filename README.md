@@ -17,7 +17,7 @@ npm run fixture
 npm run dev
 ```
 
-Open the local URL printed by Vite for the browser fixture.
+Open the local URL printed by Vite for the browser room preview; use the desktop app for live play.
 
 For a desktop window:
 
@@ -44,10 +44,11 @@ Without --config the smoke run uses every configuration; --mode on or --mode low
 
 ```sh
 npm run build
+npm run test:native
 npm run build:desktop
 ```
 
-The second command builds the native executable without an installer (Windows output: src-tauri/target/release/tiny-robot.exe). Both desktop builds bundle the llama.cpp runtimes from .tools/llama, so run `npm run fetch:artifacts -- llama-win-cpu-x64 llama-win-vulkan-x64` first (about 52 MB).
+The native test command runs Rust regression tests; the desktop build command builds the native executable without an installer (Windows output: src-tauri/target/release/tiny-robot.exe). Both desktop builds bundle the llama.cpp runtimes from .tools/llama, so run `npm run fetch:artifacts -- llama-win-cpu-x64 llama-win-vulkan-x64` first (about 52 MB).
 
 ```sh
 npm run package:windows
@@ -72,6 +73,8 @@ builds the private, unsigned per-user NSIS installer at src-tauri/target/release
 - tests: simulation, parser, grammar, request-allowlist, attempt-lifecycle, lesson feedback and score, saved-record and renderer-transition cases.
 
 Untrusted model output enters only through parseReply in src/inference/contract.ts; TypeScript types alone are not that boundary.
+
+Saved JSON is validated before display or replay; malformed entries are skipped with a notice. Reloading the same model after a runtime failure keeps the room and turn count. Artifact verification streams existing model files, including files larger than 2 GiB.
 
 ## Migration
 

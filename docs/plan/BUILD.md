@@ -1,13 +1,13 @@
 # Build Sequence
 
-> Migration status: repository creation and plan copy are complete. P0 scaffold is present; consult root README.md and docs/verification.md for actual checks and remaining launch acceptance. Future-tense handoff instructions below describe the original plan.
+> Current status, October 25: P0 native checks passed, P2 visual proof accepted, and P3 lesson 1 built privately on Windows. P1 remains open; P3 beginner/offline/screen review gates remain open. Root README.md and docs/verification.md own actual results. The packages below retain the full product scope.
 
 
 ## Delivery strategy
 
 Prove the two expensive uncertainties before constructing the whole app: local model behavior on real hardware and the selected visual style in motion. Then finish one complete lesson from install to retry. Add the other lessons as data, then complete comparison and release quality.
 
-All implementation is future work in the Tiny Robot repo after Alex creates it and migrates the ready planning package. This planning update does not start the app build. Alex removed fixed project time and resource-budget caps on October 23. Progress is governed by working results and quality, not elapsed-hour cutoffs. The rough estimates below came from the earlier single-OS plan and exclude complete cross-platform qualification; revise them from actual work rather than treating them as a delivery promise or a stop condition.
+Implementation through P3's first Windows lesson is present; remaining product work and verification gates are listed below. Alex removed fixed project time and resource-budget caps on October 23. Progress is governed by working results and quality, not elapsed-hour cutoffs. The rough estimates below came from the earlier single-OS plan and exclude complete cross-platform qualification; revise them from actual work rather than treating them as a delivery promise or a stop condition.
 
 ## Packages
 

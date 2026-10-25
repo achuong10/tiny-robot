@@ -1,6 +1,6 @@
 # Verification record
 
-Scaffold verification, October 23-24, 2026.
+Implementation and verification history, October 23-25, 2026. Historical results below describe their dated builds; the review-fix checks are recorded separately.
 
 ## Environment
 
@@ -182,6 +182,20 @@ Not verified or open:
 - Screen reader output, high contrast, hand-operated keyboard use, low-end hardware, frame rate during inference, and cold-disk model load.
 - An invalid model reply in the app (covered by parser and reducer tests only), out-of-memory and disk-full handling, and crash recovery beyond the partial-file cleanup at startup.
 - Linux and macOS. The runtime bundle and job object are Windows-only so far.
+
+## Review fixes, October 25
+
+The repo review found four defects: malformed saved entries could crash rendering; runtime loss reset the lesson; rechecking installed artifacts above 2 GiB failed in Node; and HTTP chunks split inside UTF-8 characters corrupted native reply text. All four are fixed. Saved JSON is validated before display/replay, runtime recovery retains the scored lesson, artifact verification streams existing files, and the native transport buffers complete SSE events as bytes before decoding. No prompt, catalog model or pinned runtime version changed.
+
+- `npm run check`: strict TypeScript, 79 tests across seven files, and portable plan checks passed. New regressions cover missing/malformed saved fields, invalid nested snapshots and scores, runtime failure/reload with stale replies, checksum rejection and a real sparse file above 2 GiB.
+- `npm run test:native`: two Rust tests passed. Unicode was preserved at every byte split and with one-byte chunks, using both LF and CRLF SSE boundaries; malformed UTF-8 and oversized unfinished events were rejected.
+- The existing 5,154,941,280-byte E4B developer artifact passed streaming length/SHA-256 verification without a download.
+- Browser interaction with the real App and renderer, using an isolated mocked native adapter: a malformed saved turn showed a notice without crashing; turn 1 picked up A (energy 38); turn 2 simulated a runtime failure and preserved the room, turn count and failure record; reloading the same model with a new runtime/backend then completed turn 3 (energy 33, score 600). Ctrl+Enter worked after reload; focus moved to Play again. Saved turns retained one lesson session ID and the backend that actually produced each turn. This is synthetic recovery evidence, not a native crash or real-model test. Local fixture and screenshot: output/review-ui/.
+- `npm run fixture`: deterministic delivery passed, energy 33.
+- `npm run package:windows`: browser build, native release build and unsigned NSIS packaging passed. Refreshed executable: src-tauri/target/release/tiny-robot.exe (10,892,800 bytes; SHA-256 233edc3c17abf116f94140a6c1241943a11f6359ba7338bafae3af64ce2d110a). Refreshed installer: src-tauri/target/release/bundle/nsis/Tiny Robot_0.1.0_x64-setup.exe (16,321,453 bytes; SHA-256 cd74e2f6ee5597d8a8961132019b48dc76921ae4c6baca80eb380a67f5bafe4f). Local source/artifact fingerprints: output/review-fixes-2026-10-25.json. Packaging needed a retry outside the sandbox to fetch Tauri's hash-verified NSIS tools. A fresh native launch was attempted through computer-use, but the launcher selected an older installed copy; it was closed without play or save writes. That observation does not verify the refreshed binary's launch or replace install/uninstall acceptance.
+- `npm run smoke:inference -- --config gemma4-e4b-vulkan --repeats 3`: all 12 development attempts passed; 15/15 replies parsed, median 832 ms and p95 1,131 ms. Cancellation freed the slot in 31 ms; authentication, restart and occupied-port probes passed. Local report: output/p1-smoke-2026-10-25T21-41-01-379Z.json. This harness tests the shared contract with a real model, not the Rust stream transport; the Rust tests above exercise that transport's byte buffering. The initial sandbox run could not reach loopback and was stopped with its owned server before rerunning successfully outside the sandbox.
+
+Historical P0-P3 observations above remain dated evidence. Beginner observation, network-disabled play, physical low-end hardware, Linux/macOS and a fresh install/uninstall acceptance pass remain open. Generated build/evaluation artifacts stay ignored; no model downloads or publication occurred.
 
 ## Platform access plan
 

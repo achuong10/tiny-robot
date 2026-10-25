@@ -1,17 +1,17 @@
 # Repository Creation, Migration and Delivery
 
-> Migration status: repository creation and plan copy are complete. P0 scaffold is present; consult root README.md and docs/verification.md for actual checks and remaining launch acceptance. Future-tense handoff instructions below describe the original plan.
+> Current status, October 25: repository migration and P0 native checks are complete; a private P3 Windows lesson 1 build and unsigned installer exist. Root README.md and docs/verification.md own actual results and gaps. The migration procedure below is retained as historical handoff guidance.
 
 
 ## Current work
 
-The website repository holds planning only in `docs/tiny-robot/`. It must not acquire Tauri/Rust dependencies, model weights, runtime binaries, game code or game build hooks. Keep the package outside Astro routes and public asset globs. This task does not create the future repository; Alex will migrate it later.
+This repository owns the migrated plan and app implementation. The original website planning copy was retained; the website owns eventual public presentation. It must not acquire Tauri/Rust dependencies, model weights, runtime binaries, game code or game build hooks.
 
 The folder is self-contained: Markdown links point within it, including the copied selected art reference. The original website concept asset can remain for existing consumers; the package copy travels with the plan. Do not edit two independent planning copies after migration.
 
-## Create the future repo
+## Historical migration procedure
 
-Alex will create the repository and migrate the folder after this package is updated and ready. Before handoff, verify internal links, the selected image, current platform/effort decisions and absence of contradictory instructions. Pending exact model artifacts, hardware measurements and test-environment setup are implementation work, not reasons to create the app prematurely in this repository.
+Repository creation and migration were completed on October 23. The original procedure below records the intended ownership and boundaries; it is not a current migration to-do list. Source revision and incoming-file hashes are retained in docs/plan-source.json.
 
 When Alex is ready:
 
@@ -55,7 +55,7 @@ Do not pre-create empty architecture packages just to match this table. Create a
 
 Pin Node/package-manager, Rust and desktop build prerequisites for each target as its build is exercised, starting with Windows in P0. Document installation commands from the pinned tools' current official docs; do not invent a currently working command matrix in a planning-only repo. Follow the platform test/access matrix in [Models](MODELS.md).
 
-Intended local commands: `dev`, `typecheck`, `test`, `test:integration`, `test:e2e`, `eval:local`, `build`, and `package`. They are a planned command contract, not commands that exist today. `eval:local` must require explicitly installed model artifacts and distinguish fixture mode from real inference.
+Current commands are in package.json: `dev`, `typecheck`, `test`, `test:native`, `check`, `fixture`, `fetch:artifacts`, `smoke:inference`, `build`, `dev:desktop`, `build:desktop` and `package:windows`. The smoke command requires existing artifacts and distinguishes authored fixtures from real inference. Separate integration/e2e commands are not implemented.
 
 Routine changes run strict typecheck plus affected domain/integration tests. Renderer/UI changes add focused visual/keyboard checks. Prompt/schema/runtime/model changes rerun affected real-model qualification. Installer/native changes require a packaged smoke test and lifecycle check. Do not run every model on every prose edit.
 

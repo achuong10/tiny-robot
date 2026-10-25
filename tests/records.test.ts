@@ -40,4 +40,37 @@ describe("saved records", () => {
     expect(replayFrames(record({ frames: tampered }))).toBeNull();
     expect(replayFrames(record({ reply: null, frames: [] }))).toBeNull();
   });
+  it("rejects malformed records before rendering while retaining valid turns", () => {
+    for (const bad of [{ version: 1 }, { ...record(), instruction: null }, { ...record(), frames: null },
+      { ...record(), model: {} }, { ...record(), outcome: { kind: "executed" } },
+      { ...record(), timings: [{ ms: 1 }] }, { ...record(), transcript: [{ question: "Which?" }] },
+      { ...record(), startWorld: { ...room, robot: { x: 99, y: 0 } } },
+      { ...record(), startWorld: { ...room, held: "cube-a" } },
+      { ...record(), frames: [{ world: {}, description: "bad" }] },
+      { ...record(), reply: { kind: "plan", interpretation: "bad", actions: [null] } }]) {
+      const loaded = parseSessions(JSON.stringify({ version: 1, turns: [bad, record()] }));
+      expect(loaded.value.turns).toEqual([record()]);
+      expect(loaded.notice).toContain("invalid");
+      expect(replayFrames(loaded.value.turns[0]!)).toEqual(frames);
+    }
+  });
+  it("requires every saved turn field and validates nested snapshots", () => {
+    for (const key of Object.keys(record())) {
+      const bad: Record<string, unknown> = { ...record() };
+      delete bad[key];
+      expect(parseSessions(JSON.stringify({ version: 1, turns: [bad] })).value.turns, key).toEqual([]);
+    }
+    const duplicate = { ...room, cubes: [room.cubes[0]!, room.cubes[0]!] };
+    expect(parseSessions(JSON.stringify({ version: 1, turns: [record({ startWorld: duplicate })] })).value.turns).toEqual([]);
+  });
+  it("recovers from malformed JSON and validates score entries", () => {
+    expect(parseSessions("{").notice).not.toBeNull();
+    expect(parseProgress("{").notice).not.toBeNull();
+    const good = { score: 800, turns: 2, at: "2026-10-25T00:00:00.000Z" };
+    const loaded = parseProgress(JSON.stringify({ version: 1, best: { good, bad: { score: "1000" }, null: null } }));
+    expect(loaded.value.best).toEqual({ good });
+    expect(loaded.notice).toContain("invalid");
+    for (const bad of [{ ...good, score: -1 }, { ...good, turns: 0 }, { ...good, at: "invalid" }])
+      expect(parseProgress(JSON.stringify({ version: 1, best: { bad } })).value.best).toEqual({});
+  });
 });

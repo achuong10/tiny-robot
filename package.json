@@ -12,6 +12,7 @@
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:native": "node scripts/desktop.mjs test-native",
     "test:watch": "vitest",
     "fixture": "node scripts/run-fixture.ts",
     "fetch:artifacts": "node scripts/fetch-artifacts.ts",

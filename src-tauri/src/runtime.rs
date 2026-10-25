@@ -201,12 +201,11 @@ async fn stream(port: u16, key: &str, http: &reqwest::Client, body: Value, resul
         return Err("error");
     }
     let mut bytes = response.bytes_stream();
-    let mut buffer = String::new();
+    let mut buffer = EventBuffer::default();
     while let Some(chunk) = bytes.next().await {
         let chunk = chunk.map_err(|e| { result.error = Some(format!("Runtime stream failed: {e}")); "error" })?;
-        buffer.push_str(&String::from_utf8_lossy(&chunk));
-        while let Some(end) = buffer.find("\n\n") {
-            let event: String = buffer.drain(..end + 2).collect();
+        let events = buffer.push(&chunk).map_err(|message| { result.error = Some(message.into()); "error" })?;
+        for event in events {
             for line in event.lines() {
                 let Some(data) = line.strip_prefix("data: ") else { continue };
                 if data == "[DONE]" { continue; }
@@ -231,6 +230,58 @@ async fn stream(port: u16, key: &str, http: &reqwest::Client, body: Value, resul
         }
     }
     Ok(())
+}
+
+// HTTP chunks can end inside a UTF-8 character. Decode only complete SSE
+// events, so a split character is never replaced with U+FFFD.
+#[derive(Default)]
+struct EventBuffer {
+    bytes: Vec<u8>,
+}
+
+impl EventBuffer {
+    fn push(&mut self, chunk: &[u8]) -> Result<Vec<String>, &'static str> {
+        self.bytes.extend_from_slice(chunk);
+        let mut events = Vec::new();
+        loop {
+            let boundary = self.bytes.windows(2).position(|w| w == b"\n\n").map(|i| (i, 2));
+            let crlf = self.bytes.windows(4).position(|w| w == b"\r\n\r\n").map(|i| (i, 4));
+            let Some((end, len)) = boundary.into_iter().chain(crlf).min_by_key(|(i, _)| *i) else { break };
+            let event = self.bytes.drain(..end + len).collect::<Vec<_>>();
+            events.push(String::from_utf8(event).map_err(|_| "Runtime stream contains invalid UTF-8.")?);
+        }
+        if self.bytes.len() > 64 * 1024 { return Err("Runtime stream event is oversized."); }
+        Ok(events)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::EventBuffer;
+
+    #[test]
+    fn preserves_unicode_at_every_chunk_boundary() {
+        for ending in ["\n\n", "\r\n\r\n"] {
+            let text = format!("data: {{\"choices\":[{{\"delta\":{{\"content\":\"café 🤖 東京\"}}}}]}}{ending}data: [DONE]{ending}");
+            for split in 0..=text.len() {
+                let mut buffer = EventBuffer::default();
+                let mut events = buffer.push(&text.as_bytes()[..split]).unwrap();
+                events.extend(buffer.push(&text.as_bytes()[split..]).unwrap());
+                assert_eq!(events.concat(), text, "split at {split}");
+                assert_eq!(events.len(), 2);
+                assert!(buffer.bytes.is_empty());
+            }
+            let mut buffer = EventBuffer::default();
+            let events: Vec<_> = text.as_bytes().iter().flat_map(|b| buffer.push(&[*b]).unwrap()).collect();
+            assert_eq!(events.concat(), text);
+        }
+    }
+
+    #[test]
+    fn rejects_invalid_utf8_and_unbounded_events() {
+        assert!(EventBuffer::default().push(b"data: \xff\n\n").is_err());
+        assert!(EventBuffer::default().push(&vec![b'x'; 64 * 1024 + 1]).is_err());
+    }
 }
 
 // After a cancel or timeout, confirm the slot actually stopped decoding.

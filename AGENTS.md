@@ -19,7 +19,7 @@ This repository owns Tiny Robot. The migrated plan is canonical here; the websit
 
 ## Verification
 From the repository root, run npm run check and npm run build.
-For native changes run npm run build:desktop with Rust and the target OS prerequisites.
+For native changes run npm run test:native and npm run build:desktop with Rust and the target OS prerequisites.
 Use npm run fixture for a deterministic trace. Inspect rendered UI and keyboard behavior for UI changes.
 For inference changes run npm run smoke:inference (needs npm run fetch:artifacts, an explicit 17.3 GB download; pass artifact IDs to fetch fewer).
 A browser build does not prove native packaging; a fixture does not prove model capability.

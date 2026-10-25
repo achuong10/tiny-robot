@@ -19,7 +19,7 @@ flowchart TD
   RUN --> SAVE["Local attempt records"]
 ```
 
-Proposed stack: TypeScript domain code, React for semantic controls, PixiJS for the isometric scene, Vite for frontend development/build, Tauri for the desktop shell, a narrow Rust host and bundled llama.cpp. Pin exact versions only after a build proof. See [technical sources](REFERENCES.md); library capabilities do not establish product compatibility.
+Implemented P3 stack: TypeScript domain code, React for semantic controls, PixiJS for the isometric scene, Vite for frontend development/build, Tauri for the desktop shell, a narrow Rust host and bundled llama.cpp. Exact versions are pinned in the manifests and lockfiles. See root README.md and docs/verification.md for Windows evidence and platform gaps; library capabilities do not establish product compatibility.
 
 React updates at interaction/action boundaries, not every animation frame. Pixi owns its animation loop and scene graph. Domain rules use no renderer or native imports, allowing headless evaluation. Rust owns downloads, file writes and process lifecycle; it does not duplicate the TypeScript world simulator.
 
@@ -58,7 +58,7 @@ A stable BFS expands neighbors in a fixed documented order. Choose shortest lega
 
 ## Model response
 
-Use a schema-constrained discriminated union. Example contract, not an implemented schema:
+The implemented reply union below is validated by src/inference/contract.ts; decoding uses its compact grammar:
 
 ```ts
 type Reply =
@@ -125,6 +125,8 @@ The native host enforces one app instance per OS user and application data direc
 Serialize writes inside the owning host. Retain ownership until pending writes/transfers and the owned sidecar are stopped. After a crash, acquire ownership and reconcile only verifiably app-owned partial files and orphan processes before allowing new work; uncertain ownership blocks recovery rather than killing an unrelated process. A leftover filename alone is not proof that a lock is held or safe to remove. Verify simultaneous launch, crash/relaunch and close-during-write behavior in the packaged app.
 
 Use versioned local JSON records with atomic temp-file replacement and a last-known-good backup. Store preferences/progress separately from model files and attempt records. Keep the latest 20 attempts by default; pinned comparison attempts are exempt within a separate explicit storage limit. Offer deletion and manual export. No telemetry or automatic support upload.
+
+P3 validates saved turn, score and world fields before rendering or replay. Malformed entries are skipped with a visible notice; valid entries remain usable. Reloading the same catalog model after runtime failure replaces only its transport session ID and retains room progress, turn count and the scored lesson identity. A deliberate switch to a different model remains a separate reset operation.
 
 A session records its starting snapshot, the model and multiplier, its ordered turns, the objective result and the score. Each turn (attempt) records IDs, timestamps, the world it started from, scenario/evaluator/schema/prompt versions, model identity and artifact digest, runtime/configuration identity, original instruction, optional player prediction, clarification transcript, normalized output, validation findings, ordered executed events, result and measured timings. Token counts are optional diagnostics, not a required player metric. Do not persist hidden reasoning or unbounded raw runtime logs.
 

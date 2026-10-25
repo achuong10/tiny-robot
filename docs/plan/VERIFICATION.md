@@ -2,7 +2,7 @@
 
 ## Evidence rules
 
-No tests have been run on a Tiny Robot implementation. Everything below is a proposed acceptance protocol. Keep fixture-based integration results, actual local inference measurements and learner observations separate. Do not populate results with predictions. Website `docs/evidence.md` receives only verified measurements under its existing owner-supplied evidence rule.
+Root docs/verification.md records executed tests, local inference measurements and Windows prototype checks through P3. This document defines acceptance criteria for the complete product; passing a prototype check does not close every release gate. Keep fixture-based integration results, actual local inference measurements and learner observations separate. Do not populate results with predictions. Website `docs/evidence.md` receives only verified measurements under its existing owner-supplied evidence rule.
 
 ## Checks by boundary
 

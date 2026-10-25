@@ -4,7 +4,7 @@
 
 Use an app-owned, pinned llama.cpp executable bundled with the desktop app. The native host supervises it, exposes narrow typed inference commands and downloads curated GGUF weights separately. This minimizes the player's setup steps and lets the app manage progress, integrity, one-model-at-a-time loading and shutdown.
 
-This is a recommendation for the proof. It is not tested. llama.cpp documents local serving and schema-constrained responses; Tauri documents bundling target-specific sidecars. Those capabilities leave process cleanup, cancellation, packaging, drivers and response quality to verify in this product.
+This route is implemented in the private P3 Windows build. Development inference, cancellation, lifecycle and private packaging checks are recorded in root docs/verification.md; frozen model qualification, network-disabled play and Linux/macOS verification remain open. Framework capabilities alone do not establish those results.
 
 | Alternative | Useful property | Why not the default |
 | --- | --- | --- |

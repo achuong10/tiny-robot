@@ -42,6 +42,7 @@ export type AttemptEvent =
   | Readonly<{ type: "advance" }>
   | Readonly<{ type: "stop" }>
   | Readonly<{ type: "reset" }>
+  | Readonly<{ type: "runtime"; modelSessionId: string | null }>
   | Readonly<{ type: "model"; modelSessionId: string | null }>;
 
 export function createAttempt(initial: World, zoneDescriptions: Readonly<Record<string, string>>, modelSessionId: string | null): Attempt {
@@ -117,6 +118,12 @@ export function reduce(s: Attempt, e: AttemptEvent): Attempt {
       return { ...s, phase: "stopped", pending: null, question: null, outcome: { kind: "stopped", by: "player" } };
     case "reset":
       return restart(s);
+    case "runtime":
+      // Losing/reloading the same model changes transport identity, not the
+      // scored lesson. Keep the room, turn count and completed turn outcome.
+      if (s.phase === "generating" || s.phase === "clarifying" || s.phase === "executing") return s;
+      return e.modelSessionId === s.modelSessionId ? s
+        : { ...s, modelSessionId: e.modelSessionId, revision: s.revision + 1, pending: null, notice: null };
     case "model":
       if (s.phase === "generating" || s.phase === "clarifying" || s.phase === "executing") return s;
       // A different model starts a new session so a score belongs to one model.

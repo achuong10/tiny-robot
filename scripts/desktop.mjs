@@ -19,7 +19,9 @@ if (existsSync(join(cargo, "bin")) && existsSync(rustup)) {
 }
 const require = createRequire(import.meta.url);
 const cli = join(dirname(require.resolve("@tauri-apps/cli/package.json")), "tauri.js");
-const result = spawnSync(process.execPath, [cli, ...process.argv.slice(2)], {
+const nativeTest = process.argv[2] === "test-native";
+const result = spawnSync(nativeTest ? (process.platform === "win32" ? "cargo.exe" : "cargo") : process.execPath,
+  nativeTest ? ["test", "--manifest-path", join(root, "src-tauri", "Cargo.toml"), ...process.argv.slice(3)] : [cli, ...process.argv.slice(2)], {
   cwd: root, env, stdio: "inherit",
 });
 if (result.error) console.error(result.error.message);

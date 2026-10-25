@@ -77,6 +77,7 @@ export function App() {
   const [lastReply, setLastReply] = useState<Generation | null>(null);
   const sent = useRef<string | null>(null), saved = useRef<number>(0), lessonSession = useRef(newId());
   const timings = useRef<Generation[]>([]);
+  const turnRuntime = useRef<RuntimeInfo | null>(null);
   const instructionBox = useRef<HTMLTextAreaElement>(null), answerBox = useRef<HTMLTextAreaElement>(null), primary = useRef<HTMLButtonElement>(null);
 
   const model: CatalogModel | undefined = hostState?.catalog[0];
@@ -114,8 +115,9 @@ export function App() {
   }, [refresh, loadModel]);
   useEffect(() => { if (!isNative()) return; const off = host.onProgress(setDownload); return () => { void off.then(f => f()); }; }, []);
 
-  // A new model session starts a new scored session (attempt reducer resets).
-  useEffect(() => { dispatch({ type: "model", modelSessionId: runtime?.sessionId ?? null }); lessonSession.current = newId(); }, [runtime?.sessionId]);
+  // P3 reloads the same catalog model. A runtime restart must preserve the
+  // scored lesson; an actual model switch uses the reducer's separate model event.
+  useEffect(() => { dispatch({ type: "runtime", modelSessionId: runtime?.sessionId ?? null }); }, [runtime?.sessionId]);
 
   const startDownload = async () => {
     if (!model) return;
@@ -160,12 +162,13 @@ export function App() {
 
   // Save each finished turn once, after it has been shown.
   useEffect(() => {
-    if (s.outcome === null || !shown || saved.current === s.attemptId || s.attemptId === 0 || !runtime || !model || !hostState) return;
+    const completedRuntime = turnRuntime.current;
+    if (s.outcome === null || !shown || saved.current === s.attemptId || s.attemptId === 0 || !completedRuntime || !model || !hostState) return;
     saved.current = s.attemptId;
     const at = new Date().toISOString();
     const record: TurnRecord = {
       version: 1, id: newId(), sessionId: lessonSession.current, lessonId: FIRST_LESSON.id, lessonVersion: FIRST_LESSON.version, turn: s.turns, at,
-      model: { id: model.id, name: model.name, sha256: model.sha256, backend: runtime.backend, runtimeBuild: hostState.runtimeBuild, multiplier: model.multiplier },
+      model: { id: model.id, name: model.name, sha256: model.sha256, backend: completedRuntime.backend, runtimeBuild: hostState.runtimeBuild, multiplier: model.multiplier },
       protocol: PROTOCOL_VERSION, promptVersion: PROMPT_VERSION, instruction: s.instruction, transcript: s.transcript,
       reply: s.plan?.reply ?? null, outcome: s.outcome, startWorld: s.turnStart, frames: s.plan?.frames.slice(0, s.cursor) ?? [],
       met, score, timings: timings.current.map(g => ({ ms: g.ms, firstTokenMs: g.firstTokenMs, completionTokens: g.completionTokens })),
@@ -189,6 +192,7 @@ export function App() {
 
   const run = () => {
     if (!runtime || met || busy(s) || instruction.trim() === "") return;
+    turnRuntime.current = runtime;
     setReplay(null); timings.current = [];
     dispatch({ type: "run", instruction, requestId: newId() });
   };

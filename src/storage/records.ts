@@ -1,8 +1,9 @@
 import type { Outcome } from "../application/attempt.ts";
 import { runPlan } from "../domain/world.ts";
 import type { Cell, Frame, World } from "../domain/world.ts";
-import { LIMITS, parseReply } from "../inference/contract.ts";
+import { LIMITS, parseReply, PROTOCOL_VERSION } from "../inference/contract.ts";
 import type { Reply } from "../inference/contract.ts";
+import { PROMPT_VERSION } from "../inference/request.ts";
 import type { Exchange } from "../inference/request.ts";
 import { observe } from "../lessons/observation.ts";
 
@@ -126,3 +127,14 @@ export function replayFrames(t: TurnRecord): readonly Frame[] | null {
   const rerun = runPlan(t.startWorld, t.reply.actions).frames.slice(0, t.frames.length);
   return JSON.stringify(rerun) === JSON.stringify(t.frames) ? t.frames : null;
 }
+
+// Replay playback: index counts frames already shown. It advances only when the
+// room reports this replay's current world as shown, so a settle from an
+// interrupted animation cannot skip a step.
+export type Replay = Readonly<{ record: TurnRecord; frames: readonly Frame[]; index: number }>;
+export const replayWorld = (r: Replay): World => r.index === 0 ? r.record.startWorld : r.frames[r.index - 1]?.world ?? r.record.startWorld;
+export const replayAdvance = (r: Replay, shown: World): Replay =>
+  shown === replayWorld(r) && r.index < r.frames.length ? { ...r, index: r.index + 1 } : r;
+export const replayFinished = (r: Replay, shown: World): boolean => r.index === r.frames.length && shown === replayWorld(r);
+// The saved request can be rebuilt only under the prompt and protocol it used.
+export const sameRequestContract = (t: TurnRecord): boolean => t.promptVersion === PROMPT_VERSION && t.protocol === PROTOCOL_VERSION;

@@ -17,7 +17,7 @@ export function RoomView(props: Props) {
   const scene = useRef<RoomScene | null>(null);
   const latest = useRef(props);
   latest.current = props;
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState(false), [ready, setReady] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
   const placeBubble = () => {
@@ -31,6 +31,7 @@ export function RoomView(props: Props) {
     const el = host.current;
     if (!el) return;
     let disposed = false, observer: ResizeObserver | null = null;
+    setReady(false);
     const app = new Application();
     app.init({ backgroundAlpha: 0, antialias: true, autoDensity: true, preference: "webgl",
       resolution: Math.min(window.devicePixelRatio || 1, 2), width: el.clientWidth || 800, height: el.clientHeight || 500 })
@@ -42,6 +43,7 @@ export function RoomView(props: Props) {
         s.setOptions(latest.current.reducedMotion, latest.current.speed);
         s.setMood(latest.current.mood);
         scene.current = s;
+        setReady(true);
         const fit = () => { app.renderer.resize(el.clientWidth, el.clientHeight); s.layout(el.clientWidth, el.clientHeight); placeBubble(); };
         fit();
         observer = new ResizeObserver(fit);
@@ -71,6 +73,7 @@ export function RoomView(props: Props) {
     <button className="secondary" onClick={() => { setFailed(false); setAttempt(n => n + 1); }}>Try again</button>
   </div>;
   return <div className="room-view" ref={host} role="img" aria-label={props.summary}>
+    {!ready && <p className="room-loading">Preparing the room…</p>}
     {props.bubble && <p className="bubble" ref={bubble}>{props.bubble}</p>}
   </div>;
 }

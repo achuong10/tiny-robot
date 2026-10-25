@@ -1,10 +1,10 @@
 # Tiny Robot
 
-A local desktop game about giving a robot clear instructions. This repository contains the complete migrated product plan and a **P0 developer scaffold**, not the finished game.
+A local desktop game about giving a robot clear instructions. This repository contains the complete migrated product plan and a **private P3 build of lesson 1**, not the finished game.
 
-The app uses React, strict TypeScript, PixiJS and Tauri. It currently shows the **P2 visual proof**: the styled isometric first room, where a scripted question and either of two scripted deliveries play out with Play, Stop, Step, 1x/2x speed, Reset and a reduced-motion option. A deterministic simulator decides every step; the renderer only animates committed steps. The app itself has no model runtime, prompt input, persistence or telemetry.
+The app uses React, strict TypeScript, PixiJS and Tauri. The desktop app plays lesson 1 ("Be specific") with a real local model: on the player's explicit Download it fetches Gemma 4 E4B (5.15 GB, pinned URL, length and SHA-256 checked), starts the bundled llama.cpp server (Vulkan first, processor fallback), and runs turns. Each Run is one turn; the robot may ask a clarifying question; the room keeps partial progress until Reset; a met goal scores max(100, 1000 - 200 x (turns - 1)) x the model multiplier (1.0 for now). Finished turns and the best score are saved locally and saved turns replay without the model. A deterministic simulator decides every step; the renderer only animates committed steps. There is no telemetry or cloud fallback. In a plain browser the room renders but live play needs the desktop app.
 
-P1 inference-proof work adds the model contract without connecting it to the app: a strict reply parser, an allowlisted request builder, an attempt lifecycle reducer, and a developer-only command-line smoke run that drives a pinned local llama.cpp server with pinned Qwen3 weights. Runtime and model files download only through an explicit developer command.
+A developer-only command-line smoke run (below) drives the same contract against pinned runtimes and models for model comparison.
 
 ## Run
 
@@ -47,7 +47,13 @@ npm run build
 npm run build:desktop
 ```
 
-The second command builds the native executable without an installer. Windows output: src-tauri/target/release/tiny-robot.exe. Packaging, signing and installers are later work.
+The second command builds the native executable without an installer (Windows output: src-tauri/target/release/tiny-robot.exe). Both desktop builds bundle the llama.cpp runtimes from .tools/llama, so run `npm run fetch:artifacts -- llama-win-cpu-x64 llama-win-vulkan-x64` first (about 52 MB).
+
+```sh
+npm run package:windows
+```
+
+builds the private, unsigned per-user NSIS installer at src-tauri/target/release/bundle/nsis/. Windows SmartScreen warns about unsigned installers. Tauri's bundler fetches its NSIS tools on first use. Models are never bundled; the installed app keeps them in local app data (%LOCALAPPDATA%\com.geckoroad.tinyrobot\models) and saves in %APPDATA%\com.geckoroad.tinyrobot\save; uninstalling keeps both.
 
 ## Project map
 
@@ -55,14 +61,15 @@ The second command builds the native executable without an installer. Windows ou
 - [Verification record](docs/verification.md): checks actually run and platform gaps.
 - [Agent guide](AGENTS.md): change locations and project boundaries.
 - src/domain: pure simulation and deterministic routing.
-- src/lessons: authored first room, scripted delivery and the model-visible observation builder.
-- src/inference: reply contract and parser, decoding schema, request builder and prompt version.
-- src/application: attempt lifecycle reducer with stale-reply rejection.
+- src/lessons: lesson 1 (room, player goal, private objective, authored turn feedback) and the model-visible observation builder.
+- src/inference: reply contract and parser, compact decoding grammar, request builder and prompt version, and the typed native host adapter (host.ts).
+- src/application: attempt lifecycle reducer with stale-reply rejection, and the score formula.
+- src/storage: versioned saved turns and best scores, and trace-checked replay.
 - src/rendering: PixiJS room scene and original code-drawn art (scene.ts), plus renderer-only projection and motion timing (motion.ts).
-- src/ui: React play screen and the Pixi mount (RoomView.tsx).
-- src-tauri: native shell with no custom commands or privileged capabilities.
+- src/ui: React model setup and play screen, and the Pixi mount (RoomView.tsx).
+- src-tauri: native host. Narrow commands for the bundled catalog, model download and verification, runtime start/stop and generation, and two named save records; single-instance lock; Windows job object so the runtime never outlives the app.
 - scripts: fixture run, pinned artifact fetch, P1 smoke harness and plan checks.
-- tests: simulation, parser, request-allowlist, attempt-lifecycle and renderer-transition cases.
+- tests: simulation, parser, grammar, request-allowlist, attempt-lifecycle, lesson feedback and score, saved-record and renderer-transition cases.
 
 Untrusted model output enters only through parseReply in src/inference/contract.ts; TypeScript types alone are not that boundary.
 
@@ -74,4 +81,4 @@ This repository is now the canonical home for Tiny Robot. The original website c
 
 ## Next
 
-P0's native window check passed (see the verification record). P1 is open. Gemma 4 E4B is the only candidate that asked clarifying questions without thinking mode. It passed every development case on CPU and GPU with prompt p1-dev-2, but that prompt's CPU latency is well above the Balanced target. A compact-output prompt (p1-dev-3) halved CPU latency but left 3 of 12 post-clarification plans incomplete, so it was rejected and p1-dev-2 stays. No Light-sized candidate asks without thinking. Under the October 24 game decision (turns, partial progress, score times a model difficulty multiplier), that makes Light a harder mode rather than a blocker; see docs/plan/DECISIONS.md. Decide how to meet the Balanced CPU latency target before closing P1. P2's visual proof is built and awaits Alex's review against direction A (see the verification record); P3 wires the model, prompt input, turns and score into this screen. Windows is the primary test platform; arrange a Linux desktop VM and macOS access before making cross-platform support claims. No fixed project effort caps apply. No public release or license has been selected by this scaffold.
+P0's native window check passed (see the verification record). P1 is open. Gemma 4 E4B is the only candidate that asked clarifying questions without thinking mode. It passed every development case on CPU and GPU with prompt p1-dev-2, but that prompt's CPU latency is well above the Balanced target. A compact-output prompt (p1-dev-3) halved CPU latency but left 3 of 12 post-clarification plans incomplete, so it was rejected and p1-dev-2 stays. A compact decoding grammar (no whitespace outside strings, prompt unchanged) then halved E4B CPU latency to a 6.1 s median and 11.1 s p95 with every case passing. Alex adopted that grammar as the shipped decoding and selected Gemma 4 E4B for P3. No Light-sized candidate asks without thinking. Under the October 24 game decision (turns, partial progress, score times a model difficulty multiplier), that makes Light a harder mode rather than a blocker; see docs/plan/DECISIONS.md. Decide how to meet the Balanced CPU latency target before closing P1. P2's visual proof passed Alex's direction A review on October 24. P3's lesson 1 loop is built and verified on Windows (see the verification record); the P3 review still needs a beginner observation, an offline (network disabled) play check and Alex's review of the new screens. P4 adds lessons 2 and 3. Windows is the primary test platform; arrange a Linux desktop VM and macOS access before making cross-platform support claims. No fixed project effort caps apply. No public release or license has been selected by this scaffold.

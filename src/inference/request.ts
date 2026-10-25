@@ -1,5 +1,5 @@
 import type { Observation } from "../lessons/observation.ts";
-import { LIMITS, PROTOCOL_VERSION, replySchema } from "./contract.ts";
+import { compactGrammar, LIMITS, PROTOCOL_VERSION, replySchema } from "./contract.ts";
 import type { Reply } from "./contract.ts";
 
 // p1-dev-1: initial rules. p1-dev-2 (declared after the p1-dev-1 smoke run):
@@ -32,7 +32,7 @@ export type Exchange = Readonly<{ question: string; optionIds: readonly string[]
 export type Message = Readonly<{ role: "system" | "user" | "assistant"; content: string }>;
 export type ModelRequest = Readonly<{
   protocol: string; promptVersion: string; messages: readonly Message[];
-  schema: object; maxOutputTokens: number;
+  schema: object; grammar: string; maxOutputTokens: number; // the runtime is constrained by grammar
 }>;
 export type RequestInput = Readonly<{ observation: Observation; instruction: string; transcript: readonly Exchange[] }>;
 
@@ -55,8 +55,9 @@ export function buildRequest(input: RequestInput): Readonly<{ ok: true; request:
     const asked: Reply = { kind: "clarify", question: exchange.question, optionIds: exchange.optionIds };
     messages.push({ role: "assistant", content: JSON.stringify(asked) }, { role: "user", content: `Answer: ${answer}` });
   }
+  const schema = replySchema(input.observation);
   return { ok: true, request: {
     protocol: PROTOCOL_VERSION, promptVersion: PROMPT_VERSION, messages,
-    schema: replySchema(input.observation), maxOutputTokens: LIMITS.outputTokens,
+    schema, grammar: compactGrammar(schema), maxOutputTokens: LIMITS.outputTokens,
   } };
 }

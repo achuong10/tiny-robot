@@ -1,0 +1,28 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "resources": {
+      "../.tools/llama/b11669-win-vulkan-x64/llama-server.exe": "runtime/vulkan/llama-server.exe",
+      "../.tools/llama/b11669-win-vulkan-x64/llama-server-impl.dll": "runtime/vulkan/llama-server-impl.dll",
+      "../.tools/llama/b11669-win-vulkan-x64/llama-common.dll": "runtime/vulkan/llama-common.dll",
+      "../.tools/llama/b11669-win-vulkan-x64/llama.dll": "runtime/vulkan/llama.dll",
+      "../.tools/llama/b11669-win-vulkan-x64/mtmd.dll": "runtime/vulkan/mtmd.dll",
+      "../.tools/llama/b11669-win-vulkan-x64/ggml.dll": "runtime/vulkan/ggml.dll",
+      "../.tools/llama/b11669-win-vulkan-x64/ggml-base.dll": "runtime/vulkan/ggml-base.dll",
+      "../.tools/llama/b11669-win-vulkan-x64/ggml-vulkan.dll": "runtime/vulkan/ggml-vulkan.dll",
+      "../.tools/llama/b11669-win-vulkan-x64/ggml-cpu-*.dll": "runtime/vulkan/",
+      "../.tools/llama/b11669-win-vulkan-x64/libomp.dll": "runtime/vulkan/libomp.dll",
+      "../.tools/llama/b11669-win-vulkan-x64/LICENSE-LLVM-OpenMP": "runtime/vulkan/LICENSE-LLVM-OpenMP",
+      "../.tools/llama/b11669-win-cpu-x64/llama-server.exe": "runtime/cpu/llama-server.exe",
+      "../.tools/llama/b11669-win-cpu-x64/llama-server-impl.dll": "runtime/cpu/llama-server-impl.dll",
+      "../.tools/llama/b11669-win-cpu-x64/llama-common.dll": "runtime/cpu/llama-common.dll",
+      "../.tools/llama/b11669-win-cpu-x64/llama.dll": "runtime/cpu/llama.dll",
+      "../.tools/llama/b11669-win-cpu-x64/mtmd.dll": "runtime/cpu/mtmd.dll",
+      "../.tools/llama/b11669-win-cpu-x64/ggml.dll": "runtime/cpu/ggml.dll",
+      "../.tools/llama/b11669-win-cpu-x64/ggml-base.dll": "runtime/cpu/ggml-base.dll",
+      "../.tools/llama/b11669-win-cpu-x64/ggml-cpu-*.dll": "runtime/cpu/",
+      "../.tools/llama/b11669-win-cpu-x64/libomp.dll": "runtime/cpu/libomp.dll",
+      "../.tools/llama/b11669-win-cpu-x64/LICENSE-LLVM-OpenMP": "runtime/cpu/LICENSE-LLVM-OpenMP"
+    }
+  }
+}

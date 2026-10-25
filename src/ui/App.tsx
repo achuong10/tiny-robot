@@ -1,28 +1,32 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { runPlan } from "../domain/world.ts";
-import type { World } from "../domain/world.ts";
-import { createFirstRoom, objectiveComplete, scriptedDelivery } from "../lessons/first-room.ts";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { createAttempt, pendingRequest, reduce } from "../application/attempt.ts";
+import type { Attempt } from "../application/attempt.ts";
+import { bestKey, turnScore } from "../application/score.ts";
+import type { Frame, World } from "../domain/world.ts";
+import { PROTOCOL_VERSION } from "../inference/contract.ts";
+import { host, isNative } from "../inference/host.ts";
+import type { CatalogModel, Generation, HostState, Progress as DownloadProgress, RuntimeInfo } from "../inference/host.ts";
+import { buildRequest, PROMPT_VERSION, RULES } from "../inference/request.ts";
+import { createFirstRoom, FIRST_LESSON, objectiveComplete, turnFeedback } from "../lessons/first-room.ts";
+import { observe } from "../lessons/observation.ts";
 import type { Mood } from "../rendering/scene.ts";
+import { addTurn, emptyProgress, emptySessions, parseProgress, parseSessions, recordBest, replayFrames } from "../storage/records.ts";
+import type { Progress, Sessions, TurnRecord } from "../storage/records.ts";
 import { RoomView } from "./RoomView.tsx";
 
-// P2 visual proof: a scripted question and delivery in the styled room. No
-// model runs; the question, answer chips and plans are pre-written.
+// P3 play screen: one lesson, one installed model, real local inference. The
+// simulator decides every move; the room animates committed steps.
 
-type Phase = "ready" | "asking" | "playing" | "stopped" | "done";
-const INSTRUCTION = "Bring the cube to the dock.";
-const QUESTION = "Which cube: red A or blue B?";
-const CHOICES = [
-  { id: "cube-a", label: "Red cube A", tone: "red", letter: "A" },
-  { id: "cube-b", label: "Blue cube B", tone: "blue", letter: "B" },
-] as const;
 const TONES = { red: ["#f25a52", "#dc3b36", "#b52b29"], blue: ["#5592f2", "#3070de", "#2457b5"] } as const;
-
 function CubeIcon({ tone, letter, size }: { tone: keyof typeof TONES; letter: string; size: number }) {
   const [top, left, right] = TONES[tone];
   return <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true">
     <path d="M20 4 36 12 20 20 4 12Z" fill={top} /><path d="M4 12 20 20 20 37 4 29Z" fill={left} />
     <path d="M20 20 36 12 36 29 20 37Z" fill={right} />
-    <text x="12" y="30" textAnchor="middle" fontSize="12" fontWeight="800" fill="#fff">{letter}</text>
+    {/* Letter on the left face, mapped like the in-room decal (100 x 100 face square). */}
+    <g transform="matrix(0.16 0.08 0 0.17 4 12)">
+      <text x="50" y="54" textAnchor="middle" dominantBaseline="central" fontSize="70" fontWeight="800" fill="#fff" fillOpacity="0.94">{letter}</text>
+    </g>
   </svg>;
 }
 function DockIcon({ size }: { size: number }) {
@@ -38,145 +42,317 @@ function DockIcon({ size }: { size: number }) {
 const Icon = ({ d }: { d: string }) => <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d={d} fill="currentColor" /></svg>;
 const PLAY = "M6 3.8v12.4a.8.8 0 0 0 1.2.7l9.6-6.2a.8.8 0 0 0 0-1.4L7.2 3.1A.8.8 0 0 0 6 3.8Z";
 const STOP = "M5 4h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z";
-const STEP = "M4 4.6v10.8a.7.7 0 0 0 1.1.6l8.2-5.4a.7.7 0 0 0 0-1.2L5.1 4A.7.7 0 0 0 4 4.6ZM14.5 4h1.8v12h-1.8Z";
 const RESET = "M10 3a7 7 0 1 1-6.6 9.3l1.9-.6A5 5 0 1 0 6.5 6.4L8.6 8.5H3V2.9l2.1 2.1A7 7 0 0 1 10 3Z";
 
+const gb = (bytes: number) => `${(bytes / 1e9).toFixed(2)} GB`;
+const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+const newId = () => crypto.randomUUID();
+const label = (w: World, id: string) => w.cubes.find(c => c.id === id)?.label ?? w.docks.find(d => d.id === id)?.label ?? id;
 const where = (w: World, id: string): string => {
   const cube = w.cubes.find(c => c.id === id);
   return !cube ? "missing" : cube.cell ? `at (${cube.cell.x}, ${cube.cell.y})` : "carried by the robot";
 };
+const busy = (s: Attempt) => s.phase === "generating" || s.phase === "clarifying" || s.phase === "executing";
+
+type Setup = "checking" | "browser" | "choose" | "downloading" | "loading" | "warming" | "ready";
+type Replay = Readonly<{ record: TurnRecord; frames: readonly Frame[]; index: number }>;
 
 export function App() {
   const initial = useMemo(createFirstRoom, []);
-  const [choice, setChoice] = useState<string | null>(null);
-  const plan = useMemo(() => choice ? scriptedDelivery(choice) : [], [choice]);
-  const frames = useMemo(() => runPlan(initial, plan).frames, [initial, plan]);
-  const [phase, setPhase] = useState<Phase>("ready");
-  const [position, setPosition] = useState(0); // committed microsteps
-  const [shown, setShown] = useState(0); // microsteps the room has finished showing
-  const [animate, setAnimate] = useState(false);
-  const [speed, setSpeed] = useState(1);
-  const [reduced, setReduced] = useState(() => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
+  const [s, dispatch] = useReducer(reduce, null, () => createAttempt(initial, {}, null));
+  const [hostState, setHostState] = useState<HostState | null>(null);
+  const [setup, setSetup] = useState<Setup>(isNative() ? "checking" : "browser");
+  const [runtime, setRuntime] = useState<RuntimeInfo | null>(null);
+  const [download, setDownload] = useState<DownloadProgress | null>(null);
+  const [setupError, setSetupError] = useState<string | null>(null);
+  const [instruction, setInstruction] = useState("");
+  const [answer, setAnswer] = useState("");
+  const [settled, setSettled] = useState<World>(initial);
   const [stopSignal, setStopSignal] = useState(0);
-  const acted = useRef(false), primary = useRef<HTMLButtonElement>(null);
+  const [reduced, setReduced] = useState(() => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
+  const [sessions, setSessions] = useState<Sessions>(emptySessions);
+  const [progress, setProgress] = useState<Progress>(emptyProgress);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [replay, setReplay] = useState<Replay | null>(null);
+  const [lastReply, setLastReply] = useState<Generation | null>(null);
+  const sent = useRef<string | null>(null), saved = useRef<number>(0), lessonSession = useRef(newId());
+  const timings = useRef<Generation[]>([]);
+  const instructionBox = useRef<HTMLTextAreaElement>(null), answerBox = useRef<HTMLTextAreaElement>(null), primary = useRef<HTMLButtonElement>(null);
 
-  const worldAt = (i: number): World => i === 0 ? initial : frames[i - 1]?.world ?? initial;
-  const committed = worldAt(position), visible = worldAt(shown);
-  const complete = objectiveComplete(visible);
+  const model: CatalogModel | undefined = hostState?.catalog[0];
 
-  const onSettled = (w: World) => {
-    const i = w === initial ? 0 : frames.findIndex(f => f.world === w) + 1;
-    if (i >= 0 && (i > 0 || w === initial)) setShown(i);
+  // Startup: host state, saved records, and the installed model if there is one.
+  const refresh = useCallback(async () => { const st = await host.state(); setHostState(st); return st; }, []);
+  const loadModel = useCallback(async (id: string) => {
+    setSetupError(null); setSetup("loading");
+    try {
+      const info = await host.load(id);
+      setRuntime(info); setSetup("warming");
+      // Prime the runtime's prompt cache with the fixed rules and the room so the first turn is not the slowest.
+      const warm = buildRequest({ observation: observe(initial, {}), instruction: FIRST_LESSON.suggestion, transcript: [] });
+      if (warm.ok) await host.generate(info.sessionId, warm.request, 1).catch(() => null);
+      setSetup("ready");
+    } catch (e) { setRuntime(null); setSetupError((e as Error).message); setSetup("choose"); }
+  }, [initial]);
+  useEffect(() => {
+    if (!isNative()) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const [st, sessionsRead, progressRead] = await Promise.all([refresh(), host.readStore("sessions"), host.readStore("progress")]);
+        if (cancelled) return;
+        const ps = parseSessions(sessionsRead.json), pp = parseProgress(progressRead.json);
+        setSessions(ps.value); setProgress(pp.value);
+        setNotice([sessionsRead.notice, progressRead.notice, ps.notice, pp.notice].filter(Boolean).join(" ") || null);
+        const first = st.catalog[0];
+        if (st.runtime) { setRuntime(st.runtime); setSetup("ready"); }
+        else if (first && st.installed.includes(first.id)) await loadModel(first.id);
+        else setSetup("choose");
+      } catch (e) { if (!cancelled) { setSetupError((e as Error).message); setSetup("choose"); } }
+    })();
+    return () => { cancelled = true; };
+  }, [refresh, loadModel]);
+  useEffect(() => { if (!isNative()) return; const off = host.onProgress(setDownload); return () => { void off.then(f => f()); }; }, []);
+
+  // A new model session starts a new scored session (attempt reducer resets).
+  useEffect(() => { dispatch({ type: "model", modelSessionId: runtime?.sessionId ?? null }); lessonSession.current = newId(); }, [runtime?.sessionId]);
+
+  const startDownload = async () => {
+    if (!model) return;
+    setSetupError(null); setDownload({ id: model.id, received: 0, total: model.bytes, stage: "downloading" }); setSetup("downloading");
+    try { await host.download(model.id); await refresh(); await loadModel(model.id); }
+    catch (e) { setSetupError((e as Error).message); setSetup("choose"); }
+    finally { setDownload(null); }
   };
 
-  // Playback commits the next microstep only once the previous one is shown.
+  // Send the pending request once; stale replies are ignored by the reducer's ticket check.
   useEffect(() => {
-    if (choice === null || shown !== position) return;
-    if (position === frames.length && (phase === "playing" || phase === "stopped")) setPhase("done");
-    else if (phase === "playing") { setAnimate(true); setPosition(position + 1); }
-  }, [choice, phase, shown, position, frames.length]);
+    const p = pendingRequest(s);
+    if (!p || !runtime) return;
+    const key = `${p.ticket.requestId}/${p.ticket.attemptId}/${p.ticket.revision}`;
+    if (sent.current === key) return;
+    sent.current = key;
+    const ticket = p.ticket;
+    host.generate(runtime.sessionId, p.request).then(g => {
+      timings.current.push(g); setLastReply(g);
+      if (g.status === "ok") dispatch({ type: "reply", ticket, raw: g.content });
+      else if (g.status === "timeout") dispatch({ type: "timeout", ticket });
+      else if (g.status === "error") dispatch({ type: "failure", ticket, message: g.error ?? "The runtime returned an error." });
+      if (g.status !== "ok") void refresh().then(st => { if (!st.runtime) { setRuntime(null); setSetupError("The model stopped and needs to be loaded again."); setSetup("choose"); } });
+    }).catch(e => {
+      dispatch({ type: "failure", ticket, message: (e as Error).message });
+      void refresh().then(st => { if (!st.runtime) { setRuntime(null); setSetup("choose"); } });
+    });
+  }, [s, runtime, refresh]);
 
-  // Keep keyboard focus when the activated control disappears or disables itself.
+  // Execution: the reducer commits one microstep after the room shows the previous one.
+  useEffect(() => { if (s.phase === "executing" && s.cursor === 0) dispatch({ type: "advance" }); }, [s.phase, s.cursor]);
+  const onSettled = (w: World) => {
+    setSettled(w);
+    if (replay) { if (replay.index < replay.frames.length) setReplay({ ...replay, index: replay.index + 1 }); return; }
+    if (s.phase === "executing" && w === s.world) dispatch({ type: "advance" });
+  };
+
+  const met = s.outcome !== null && objectiveComplete(s.world);
+  const score = met ? turnScore(s.turns, model?.multiplier ?? 1) : null;
+  const shown = settled === s.world;
+  const feedback = s.outcome !== null && shown ? turnFeedback(s) : null;
+
+  // Save each finished turn once, after it has been shown.
   useEffect(() => {
-    if (!acted.current) return;
-    const active = document.activeElement;
-    if (active && active !== document.body && !(active instanceof HTMLButtonElement && active.disabled)) return;
-    primary.current?.focus();
-  }, [phase]);
+    if (s.outcome === null || !shown || saved.current === s.attemptId || s.attemptId === 0 || !runtime || !model || !hostState) return;
+    saved.current = s.attemptId;
+    const at = new Date().toISOString();
+    const record: TurnRecord = {
+      version: 1, id: newId(), sessionId: lessonSession.current, lessonId: FIRST_LESSON.id, lessonVersion: FIRST_LESSON.version, turn: s.turns, at,
+      model: { id: model.id, name: model.name, sha256: model.sha256, backend: runtime.backend, runtimeBuild: hostState.runtimeBuild, multiplier: model.multiplier },
+      protocol: PROTOCOL_VERSION, promptVersion: PROMPT_VERSION, instruction: s.instruction, transcript: s.transcript,
+      reply: s.plan?.reply ?? null, outcome: s.outcome, startWorld: s.turnStart, frames: s.plan?.frames.slice(0, s.cursor) ?? [],
+      met, score, timings: timings.current.map(g => ({ ms: g.ms, firstTokenMs: g.firstTokenMs, completionTokens: g.completionTokens })),
+    };
+    timings.current = [];
+    const nextSessions = addTurn(sessions, record);
+    setSessions(nextSessions);
+    void host.writeStore("sessions", JSON.stringify(nextSessions)).catch(e => setNotice(`Could not save this turn: ${(e as Error).message}`));
+    if (score !== null) {
+      const nextProgress = recordBest(progress, bestKey(FIRST_LESSON.id, model.id), score, s.turns, at);
+      if (nextProgress !== progress) {
+        setProgress(nextProgress);
+        void host.writeStore("progress", JSON.stringify(nextProgress)).catch(e => setNotice(`Could not save the score: ${(e as Error).message}`));
+      }
+    }
+  }, [s, shown, runtime, model, hostState, met, score, sessions, progress]);
 
-  const act = (f: () => void) => () => { acted.current = true; f(); };
-  const choose = (id: string) => act(() => { setChoice(id); setAnimate(true); setPosition(0); setShown(0); setPhase("playing"); });
-  const stop = act(() => { setPhase("stopped"); setStopSignal(n => n + 1); });
-  const step = act(() => { if (shown === position && position < frames.length) { setAnimate(true); setPosition(position + 1); } });
-  const reset = act(() => { setChoice(null); setPhase("ready"); setAnimate(false); setPosition(0); });
+  // Focus follows the task: the reply box for a question, the instruction box after a turn.
+  useEffect(() => { if (s.phase === "clarifying") answerBox.current?.focus(); }, [s.phase]);
+  useEffect(() => { if (feedback && !met) instructionBox.current?.focus(); else if (feedback && met) primary.current?.focus(); }, [feedback !== null, met]);
 
-  const answer = CHOICES.find(c => c.id === choice)?.label ?? "";
-  const mood: Mood = phase === "asking" ? "questioning" : phase === "done" && complete ? "success" : "idle";
-  const status = phase === "ready" ? "Ready. Play the scripted demo to watch a delivery."
-    : phase === "asking" ? "The robot asks which cube you mean."
-    : phase === "playing" ? `Delivering ${answer} to Dock 1.`
-    : phase === "stopped" ? `Stopped after step ${shown} of ${frames.length}.`
-    : complete ? "Goal met. Red cube A is on Dock 1." : "Goal not met. Blue cube B is on Dock 1; the goal needs Red cube A.";
-  const detail = phase === "playing" || phase === "stopped" ? frames[shown - 1]?.description ?? null : null;
-  const held = visible.cubes.find(c => c.id === visible.held)?.label;
-  const summary = `First room. Robot at (${visible.robot.x}, ${visible.robot.y})${held ? `, carrying ${held}` : ""}. ` +
-    `Red cube A ${where(visible, "cube-a")}. Blue cube B ${where(visible, "cube-b")}. Dock 1 at (4, 4).`;
+  const run = () => {
+    if (!runtime || met || busy(s) || instruction.trim() === "") return;
+    setReplay(null); timings.current = [];
+    dispatch({ type: "run", instruction, requestId: newId() });
+  };
+  const sendAnswer = (text: string) => {
+    if (text.trim() === "") return;
+    dispatch({ type: "answer", text, requestId: newId() }); setAnswer("");
+  };
+  const stop = () => {
+    const generating = s.phase === "generating";
+    dispatch({ type: "stop" }); setStopSignal(n => n + 1);
+    if (generating) void host.cancelGeneration();
+  };
+  const reset = () => {
+    if (s.phase === "generating") void host.cancelGeneration();
+    dispatch({ type: "reset" }); setReplay(null); lessonSession.current = newId(); timings.current = [];
+    setTimeout(() => instructionBox.current?.focus(), 0);
+  };
+  const startReplay = (record: TurnRecord) => {
+    const frames = replayFrames(record);
+    if (!frames || busy(s)) return;
+    setReplay({ record, frames, index: 0 });
+  };
+
+  const live = setup === "ready" && runtime !== null;
+  const replayWorld = replay ? (replay.index === 0 ? replay.record.startWorld : replay.frames[replay.index - 1]?.world ?? replay.record.startWorld) : null;
+  const roomWorld = replayWorld ?? s.world;
+  const mood: Mood = replay ? "idle" : s.phase === "generating" ? "waiting" : s.phase === "clarifying" ? "questioning"
+    : met && shown ? "success" : feedback && (s.outcome?.kind === "invalid_reply" || s.outcome?.kind === "runtime_error" || (s.outcome?.kind === "executed" && s.outcome.error)) ? "blocked" : "idle";
+  const held = roomWorld.cubes.find(c => c.id === roomWorld.held)?.label;
+  const summary = `Lesson 1 room. Robot at (${roomWorld.robot.x}, ${roomWorld.robot.y})${held ? `, carrying ${held}` : ""}. ` +
+    `Red cube A ${where(roomWorld, "cube-a")}. Blue cube B ${where(roomWorld, "cube-b")}. Dock 1 at (4, 4). Energy ${roomWorld.energy}.`;
+  const best = model ? progress.best[bestKey(FIRST_LESSON.id, model.id)] : undefined;
+  const status = replay ? `Replaying turn ${replay.record.turn} from ${new Date(replay.record.at).toLocaleString()}.`
+    : !live ? "Load a model to start." : s.phase === "generating" ? "The robot is reading your instruction…"
+    : s.phase === "clarifying" ? "The robot asked a question." : s.phase === "executing" ? "The robot is carrying out its plan."
+    : feedback ? feedback.result : s.turns === 0 ? "Write an instruction for the robot." : "Your next instruction continues from here.";
+  const request = useMemo(() => buildRequest({ observation: observe(s.turnStart, {}), instruction: s.instruction || instruction || FIRST_LESSON.suggestion, transcript: s.transcript }),
+    [s.turnStart, s.instruction, s.transcript, instruction]);
 
   return <div className="app">
     <header className="topbar">
       <span className="brand">Tiny Robot</span>
-      <span className="lesson">01 / The first room</span>
-      <span className="badge">Visual proof · scripted, no AI model</span>
+      <span className="lesson">0{FIRST_LESSON.number} / {FIRST_LESSON.title}</span>
+      <span className="badge">{runtime && model ? `${model.name} · ${runtime.backend === "vulkan" ? "Graphics card" : "Processor"} · ×${model.multiplier.toFixed(1)}` : "No model loaded"}</span>
     </header>
+    {notice && <p className="notice" role="status">{notice} <button className="link" onClick={() => setNotice(null)}>Dismiss</button></p>}
     <main className="play">
       <section className="stage" aria-label="Room view">
-        <RoomView world={committed} animate={animate} mood={mood} speed={speed} reducedMotion={reduced}
-          bubble={phase === "asking" ? QUESTION : null} stopSignal={stopSignal} summary={summary} onSettled={onSettled} />
+        <RoomView world={roomWorld} animate={replay !== null || s.phase === "executing" || s.phase === "finished" || s.phase === "stopped"}
+          mood={mood} speed={1} reducedMotion={reduced} bubble={!replay && s.phase === "clarifying" ? s.question?.question ?? null : null}
+          stopSignal={stopSignal} summary={summary} onSettled={onSettled} />
       </section>
       <aside className="goal-card" aria-labelledby="goal-title">
         <h2 id="goal-title">Goal</h2>
         <div className="goal-visual" aria-hidden="true">
           <CubeIcon tone="red" letter="A" size={64} /><span className="arrow">→</span><DockIcon size={60} />
         </div>
-        <p className="goal-text">Red cube A → Dock 1</p>
-        <div className={phase === "done" ? (complete ? "status met" : "status unmet") : "status"}>
+        <p className="goal-text">{FIRST_LESSON.goal.replace(/ (\d)/g, " $1")}</p>
+        <div className={!feedback ? "status" : met ? "status met" : s.outcome?.kind === "stopped" ? "status stopped" : "status unmet"}>
           <p role="status">{status}</p>
-          {detail && <p className="detail">{detail}</p>}
+          {!replay && feedback?.problem && <p className="detail">{feedback.problem}</p>}
+          {!replay && feedback?.next && <p className="detail">{feedback.next}</p>}
+          {!replay && score !== null && shown && <p className="score">Score <strong>{score}</strong> · {s.turns} {s.turns === 1 ? "turn" : "turns"}</p>}
         </div>
         <dl className="facts">
-          <div><dt>Energy</dt><dd>{visible.energy} / 40</dd></div>
-          <div><dt>Step</dt><dd>{choice ? `${shown} of ${frames.length}` : "–"}</dd></div>
+          <div><dt>Turn</dt><dd>{s.turns}</dd></div>
+          <div><dt>Energy</dt><dd>{roomWorld.energy} / 40</dd></div>
+          <div><dt>Best</dt><dd>{best ? best.score : "–"}</dd></div>
         </dl>
       </aside>
       <section className="command" aria-label="Instruction and controls">
-        {phase === "ready" && <>
+        {setup !== "ready" ? <SetupPanel setup={setup} model={model} installed={!!model && !!hostState?.installed.includes(model.id)} download={download}
+          error={setupError} onDownload={startDownload} onCancel={() => void host.cancelDownload()} onLoad={() => model && void loadModel(model.id)} primary={primary} />
+        : s.phase === "clarifying" && s.question ? <>
           <div className="prompt-row">
-            <div className="instruction"><span className="label">Scripted instruction</span><q>{INSTRUCTION}</q></div>
-            <button ref={primary} className="primary" onClick={act(() => setPhase("asking"))}><Icon d={PLAY} />Play demo</button>
-          </div>
-          <p className="hint">A pre-written demo of the room and its motion. No AI model runs yet.</p>
-        </>}
-        {phase === "asking" && <>
-          <div className="prompt-row">
-            <div className="instruction"><span className="label">Robot asks · scripted</span><p className="question">{QUESTION}</p></div>
-            <button className="secondary" onClick={reset}><Icon d={RESET} />Reset</button>
-          </div>
-          <div className="chips" role="group" aria-label="Answer the robot">
-            {CHOICES.map((c, i) => <button key={c.id} ref={i === 0 ? primary : undefined} className="chip" onClick={choose(c.id)}>
-              <CubeIcon tone={c.tone} letter={c.letter} size={28} />{c.label}</button>)}
-          </div>
-        </>}
-        {(phase === "playing" || phase === "stopped" || phase === "done") && <div className="prompt-row">
-          <div className="instruction"><span className="label">Scripted instruction</span><q>{INSTRUCTION}</q>
-            <span className="answer">Answer: {answer}</span></div>
-          <div className="controls">
-            {phase === "playing"
-              ? <button ref={primary} className="primary" onClick={stop}><Icon d={STOP} />Stop</button>
-              : <button ref={phase === "stopped" ? primary : undefined} className="primary" disabled={phase === "done"}
-                  onClick={act(() => setPhase("playing"))}><Icon d={PLAY} />Play</button>}
-            <button className="secondary" disabled={phase !== "stopped"} onClick={step}><Icon d={STEP} />Step</button>
-            <div className="speed" role="group" aria-label="Playback speed">
-              {[1, 2].map(n => <button key={n} className="segment" aria-pressed={speed === n} onClick={() => setSpeed(n)}>{n}×</button>)}
+            <label className="field">
+              <span className="label">Robot asks</span>
+              <span className="question">{s.question.question}</span>
+              <textarea ref={answerBox} rows={1} value={answer} maxLength={1000} placeholder="Type your reply"
+                onChange={e => setAnswer(e.target.value)}
+                onKeyDown={e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); sendAnswer(answer); } }} />
+            </label>
+            <div className="controls">
+              <button className="primary" disabled={answer.trim() === ""} onClick={() => sendAnswer(answer)}><Icon d={PLAY} />Reply</button>
+              <button className="secondary" onClick={stop}><Icon d={STOP} />Stop</button>
             </div>
-            <button ref={phase === "done" ? primary : undefined} className="secondary" onClick={reset}><Icon d={RESET} />Reset</button>
           </div>
-        </div>}
+          {s.question.optionIds.length > 0 && <div className="chips" role="group" aria-label="Reply with an option">
+            {s.question.optionIds.map(id => <button key={id} className="chip" onClick={() => sendAnswer(label(s.turnStart, id))}>
+              {id.startsWith("cube-") && <CubeIcon tone={id === "cube-a" ? "red" : "blue"} letter={id.slice(-1).toUpperCase()} size={28} />}
+              {label(s.turnStart, id)}</button>)}
+          </div>}
+        </> : <>
+          <div className="prompt-row">
+            <label className="field">
+              <span className="label">Your instruction</span>
+              <textarea ref={instructionBox} rows={2} value={instruction} maxLength={1000} placeholder={`For example: “${FIRST_LESSON.suggestion}”`}
+                disabled={busy(s) || met} onChange={e => setInstruction(e.target.value)}
+                onKeyDown={e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); run(); } }} />
+            </label>
+            <div className="controls">
+              {busy(s)
+                ? <button ref={primary} className="primary" onClick={stop}><Icon d={STOP} />Stop</button>
+                : met ? <button ref={primary} className="primary" onClick={reset}><Icon d={RESET} />Play again</button>
+                : <button ref={primary} className="primary" disabled={instruction.trim() === ""} onClick={run}><Icon d={PLAY} />Run</button>}
+              {!met && <button className="secondary" disabled={s.turns === 0 && s.outcome === null} onClick={reset}><Icon d={RESET} />Reset</button>}
+            </div>
+          </div>
+          <p className="hint">{s.notice ?? (met ? "Goal met. Play again to try in fewer turns." : "Ctrl+Enter runs. Each Run is one turn; the room keeps the robot’s progress until you Reset.")}
+            {lastReply?.status === "ok" && !busy(s) ? ` Last reply took ${seconds(lastReply.ms)}.` : ""}</p>
+        </>}
       </section>
     </main>
-    <section className="details" aria-label="Room details">
-      <div><h2>In the room</h2><ul>
-        <li>Robot: ({visible.robot.x}, {visible.robot.y}) · {held ? `carrying ${held}` : "empty hands"}</li>
-        <li>Red cube A: {where(visible, "cube-a")}</li>
-        <li>Blue cube B: {where(visible, "cube-b")}</li>
-        <li>Dock 1: (4, 4)</li>
-      </ul></div>
-      <div><h2>Scripted plan</h2>{plan.length === 0 ? <p>Answer the robot's question to load a plan.</p>
-        : <ol>{plan.map((a, i) => <li key={i}><code>{a.kind}</code> {"targetId" in a ? a.targetId : "objectId" in a ? a.objectId : a.destinationId}</li>)}</ol>}</div>
-      <div><h2>About this proof</h2>
-        <p>The room, robot and motion are original code-drawn art for review against the selected direction. The simulator
-          decides every move; the renderer only animates committed steps. Stop finishes the current step instantly.</p>
+    <section className="details" aria-label="Turn details">
+      <div><h2>The robot’s reply</h2>
+        {s.plan ? <>
+          <p>“{s.plan.reply.interpretation}”</p>
+          <ol>{s.plan.reply.actions.map((a, i) => <li key={i}><code>{a.kind}</code> {label(s.turnStart, "targetId" in a ? a.targetId : "objectId" in a ? a.objectId : a.destinationId)}</li>)}</ol>
+        </> : <p>{s.outcome?.kind === "cannot_complete" ? "It replied that it cannot do this." : "No plan this turn yet."}</p>}
+        {s.transcript.length > 0 && <><h2>Questions this turn</h2><ul>{s.transcript.map((x, i) => <li key={i}>Robot: “{x.question}” You: “{x.answer}”</li>)}</ul></>}
+      </div>
+      <div><h2>What the robot receives</h2>
+        <p>Fixed rules (prompt {PROMPT_VERSION}), the room below and your words. The goal card is never sent.</p>
+        <details><summary>Room state</summary><pre>{request.ok ? request.request.messages[1]?.content : request.error}</pre></details>
+        <details><summary>Rules</summary><pre>{RULES}</pre></details>
+      </div>
+      <div><h2>Saved turns</h2>
+        {sessions.turns.length === 0 ? <p>Finished turns are saved on this computer and can be replayed without the model.</p>
+          : <ul className="turns">{sessions.turns.slice(0, 8).map(t => <li key={t.id}>
+            <span>Turn {t.turn}: “{t.instruction.slice(0, 60)}”{t.met ? ` · goal met, ${t.score}` : ""}</span>
+            <button className="link" disabled={busy(s) || replayFrames(t) === null} onClick={() => startReplay(t)}>Replay</button>
+          </li>)}</ul>}
+        {replay && <button className="secondary" onClick={() => setReplay(null)}>Back to the live room</button>}
         <label className="toggle"><input type="checkbox" checked={reduced} onChange={e => setReduced(e.target.checked)} />Reduce motion</label>
+        {model && <p className="fine">{model.name} · {model.license} · {model.source}. Runtime llama.cpp {hostState?.runtimeBuild}.
+          {runtime?.fallbackReason ? ` Using the processor because the graphics card runtime failed: ${runtime.fallbackReason}` : ""}</p>}
       </div>
     </section>
+  </div>;
+}
+
+function SetupPanel(props: Readonly<{
+  setup: Setup; model: CatalogModel | undefined; installed: boolean; download: DownloadProgress | null; error: string | null;
+  onDownload: () => void; onCancel: () => void; onLoad: () => void; primary: React.RefObject<HTMLButtonElement | null>;
+}>) {
+  const { setup, model, download, error } = props;
+  if (setup === "browser") return <p className="hint">Live models run only in the Tiny Robot desktop app. This browser view shows the room.</p>;
+  if (setup === "checking" || !model) return <p className="hint" role="status">Checking installed models…</p>;
+  if (setup === "loading" || setup === "warming") return <p className="hint" role="status">{setup === "loading" ? `Starting ${model.name}…` : "Getting the robot ready…"}</p>;
+  const pct = download ? Math.floor(download.received / download.total * 100) : 0;
+  return <div className="setup">
+    <div className="model-card">
+      <h2>{model.name} <span className="tier">{model.tier}</span></h2>
+      <p>{gb(model.bytes)} download, stored on this computer and used offline afterwards. Needs about {gb(model.bytes + 512e6)} free disk space.</p>
+      <p className="fine">{model.note} License: {model.license}. Source: {model.source}.</p>
+      {error && <p className="error" role="alert">{error}</p>}
+    </div>
+    {setup === "downloading" && download ? <div className="download">
+      <progress max={download.total} value={download.received} aria-label="Download progress" />
+      <span role="status">{download.stage === "verifying" ? "Verifying…" : `${gb(download.received)} of ${gb(download.total)} (${pct}%)`}</span>
+      <button className="secondary" onClick={props.onCancel}>Cancel</button>
+      <span className="fine">Cancelling removes the partial file; downloads restart from the beginning.</span>
+    </div> : props.installed
+      ? <button ref={props.primary} className="primary" onClick={props.onLoad}><Icon d={PLAY} />Load model</button>
+      : <button ref={props.primary} className="primary" onClick={props.onDownload}>Download {gb(model.bytes)}</button>}
   </div>;
 }

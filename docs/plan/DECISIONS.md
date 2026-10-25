@@ -14,6 +14,10 @@
 | No fixed project time or resource-budget caps | Alex, October 23 | Remove the proposed 16-hour gate; estimates inform planning and quality determines completion |
 | Alex creates the repository and migrates the ready package | Alex, October 23 | Finish documentation first; agents do not create the repo or start the app in the website checkout |
 | Players prompt the robot to a goal over turns, scored by turns and model difficulty | Alex, October 24 | Each Run is one turn. The room keeps the robot's partial progress between turns; Reset restores the start. A met objective scores more for fewer turns, multiplied by the model's multiplier (weaker models multiply more, acting as the difficulty setting); an unmet objective scores nothing. The three lessons stay teaching levels with this score on top |
+| Gemma 4 E4B is the first P3 model; replies decode through a compact grammar | Alex, October 24, after the P1 runs in docs/verification.md | The only candidate that asked without thinking; the grammar halved its CPU latency with the prompt unchanged. Light remains open |
+| P3 score: max(100, 1000 - 200 x (turns - 1)) x multiplier; best score kept per lesson and model | Alex, October 24 | 1000, 800, 600, 400, 200, then 100 for a met objective; nothing otherwise. E4B's multiplier is 1.0 until qualification sets catalog values |
+| P3 Windows build bundles Vulkan and CPU llama.cpp runtimes | Alex, October 24 | Vulkan is tried first; CPU is the fallback when Vulkan fails to load or probe; the active backend is shown |
+| P3 ships as an unsigned per-user NSIS installer, privately; one real in-app download of E4B is tested | Alex, October 24 | SmartScreen warning expected; no public release |
 
 The existing brief proposes three initial lessons: specificity, constraints and clarification. This package preserves and details that boundary. Context, defining success and a dedicated limits lesson are later candidates. No paid product or public release is implied.
 
@@ -48,7 +52,7 @@ These are recommendations in a complete plan. Do not label them founder-approved
 | Is the complete build worth its revised effort? | P3 onward | Review P0-P2 evidence and revised estimate |
 | What code/art license and distribution channel? | Public source/binary release | Keep private until rights and release decision are settled |
 | Are Larger or audio needed now? | Additional scope | Defer unless specifically selected; Linux/macOS are already selected targets |
-| Exact score formula, multiplier values and handling of lucky runs | P3 scoring UI; multipliers before release | Draft the formula with the first complete lesson; set multipliers from frozen qualification; decide whether to keep best score only or show a range |
+| Multiplier values and handling of lucky runs | Multipliers before release | Formula and best-score rule set for P3 (above); set multipliers from frozen qualification; revisit whether best score alone hides lucky runs |
 
 ## Change rules
 
@@ -63,3 +67,5 @@ October 22, 2026: expanded the selected brief into a portable product, lesson, i
 October 23, 2026: Alex selected cross-platform desktop scope with primarily Windows testing, suggested Linux virtualization, removed project caps, and retained repository creation/migration ownership. Hardware/platform test results remain unrecorded. Runtime safety bounds, responsiveness targets and release verification remain product requirements rather than project-effort limits.
 
 October 24, 2026: after the P1 smoke runs showed that small models rarely ask clarifying questions, Alex set the core loop: players prompt the robot to a goal over turns (one Run per turn), the room keeps partial progress, and a met objective scores by turns times a model difficulty multiplier. Lessons remain teaching levels. This replaces the earlier no-score progression and the rule that every retry restores the starting room. The multiplier source, the clarification requirement by tier and local-only scores are recommendations above, not yet approved.
+
+October 24, 2026 (later): at the P0-P2 checkpoint Alex passed the P2 visual proof, adopted the compact decoding grammar, selected Gemma 4 E4B for P3, set the P3 score formula, chose Vulkan with CPU fallback, and chose an unsigned NSIS installer with one real download test.

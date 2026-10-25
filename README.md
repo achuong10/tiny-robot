@@ -60,6 +60,7 @@ builds the private, unsigned per-user NSIS installer at src-tauri/target/release
 
 - [Complete plan](docs/plan/README.md): product direction, contracts, art reference and implementation sequence.
 - [Verification record](docs/verification.md): checks actually run and platform gaps.
+- [P3 beginner observation](docs/p3-observation.md): session script and the still-open human acceptance gate.
 - [Agent guide](AGENTS.md): change locations and project boundaries.
 - src/domain: pure simulation and deterministic routing.
 - src/lessons: lesson 1 (room, player goal, private objective, authored turn feedback) and the model-visible observation builder.
@@ -83,5 +84,7 @@ Copied the complete planning folder, including direction-a.png, from gecko-road-
 This repository is now the canonical home for Tiny Robot. The original website copy was retained. The website remains responsible for eventual public presentation.
 
 ## Next
+
+The October 25 acceptance pass rechecked the fresh installed Windows candidate and fixed replay context, replay keyboard focus, long-feedback layout and the one-turn retry hint. Offline acceptance remains pending at Alex's request. Alex can arrange the beginner session; it has not happened yet. P4 has not started. See the latest section of the verification record for candidate hashes and evidence.
 
 P0's native window check passed (see the verification record). P1 is open. Gemma 4 E4B is the only candidate that asked clarifying questions without thinking mode. It passed every development case on CPU and GPU with prompt p1-dev-2, but that prompt's CPU latency is well above the Balanced target. A compact-output prompt (p1-dev-3) halved CPU latency but left 3 of 12 post-clarification plans incomplete, so it was rejected and p1-dev-2 stays. A compact decoding grammar (no whitespace outside strings, prompt unchanged) then halved E4B CPU latency to a 6.1 s median and 11.1 s p95 with every case passing. Alex adopted that grammar as the shipped decoding and selected Gemma 4 E4B for P3. No Light-sized candidate asks without thinking. Under the October 24 game decision (turns, partial progress, score times a model difficulty multiplier), that makes Light a harder mode rather than a blocker; see docs/plan/DECISIONS.md. Decide how to meet the Balanced CPU latency target before closing P1. P2's visual proof passed Alex's direction A review on October 24. P3's lesson 1 loop is built and verified on Windows (see the verification record); the P3 review still needs a beginner observation, an offline (network disabled) play check and Alex's review of the new screens. P4 adds lessons 2 and 3. Windows is the primary test platform; arrange a Linux desktop VM and macOS access before making cross-platform support claims. No fixed project effort caps apply. No public release or license has been selected by this scaffold.

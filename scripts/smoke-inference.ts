@@ -34,6 +34,11 @@ type Mode = "off" | "on" | "low";
 const MODE: Mode = ((m: string) => m === "on" || m === "low" ? m : "off")(arg("mode") ?? "off");
 const REASONING_BUDGET = 1024;
 
+// Default decoding is the shipped compact grammar. --decode schema is a labeled
+// comparison that sends the JSON Schema instead, which allows indentation.
+type Decode = "schema" | "compact";
+const DECODE: Decode = arg("decode") === "schema" ? "schema" : "compact";
+
 // Each family uses its model card's recommended sampling and its chat
 // template's own thinking switch; both are recorded with every result.
 type Family = Readonly<{ name: string; modes: readonly Mode[];
@@ -160,12 +165,13 @@ type Chunk = {
 // Streaming transport. Measured on this build: aborting a streamed request
 // frees the slot within ~100 ms, while aborting a non-streamed request leaves
 // generation running to max_tokens. Stop and timeout therefore rely on this.
-async function complete(server: Server, request: ModelRequest, seed: number, signal?: AbortSignal): Promise<Response> {
+async function complete(server: Server, request: ModelRequest, seed: number, signal?: AbortSignal, decode: Decode = DECODE): Promise<Response> {
   const started = now();
   const body = {
     messages: request.messages, max_tokens: request.maxOutputTokens + (MODE === "off" ? 0 : REASONING_BUDGET), seed, stream: true,
     stream_options: { include_usage: true }, ...server.config.family.sampling(MODE),
-    response_format: { type: "json_schema", json_schema: { name: "reply", strict: true, schema: request.schema } },
+    ...(decode === "compact" ? { grammar: request.grammar }
+      : { response_format: { type: "json_schema", json_schema: { name: "reply", strict: true, schema: request.schema } } }),
     chat_template_kwargs: server.config.family.kwargs(MODE),
   };
   const result: Response = { status: 0, ms: 0, firstTokenMs: null, content: "", finish: null, reasoningChars: 0,
@@ -250,7 +256,8 @@ async function cancelProbe(server: Server) {
   // the runtime slot is actually free, not merely when the client gave up.
   const controller = new AbortController();
   const request: ModelRequest = { protocol: PROTOCOL_VERSION, promptVersion: "cancel-probe", maxOutputTokens: 768,
-    messages: [{ role: "user", content: "Count from 1 to 2000, separated by commas." }], schema: { type: "string" } };
+    messages: [{ role: "user", content: "Count from 1 to 2000, separated by commas." }], schema: { type: "string" },
+    grammar: String.raw`root ::= "\"" [0-9, ]* "\""` };
   const busy = async () => {
     const slots = await fetch(`${server.base}/slots`, { headers: { authorization: `Bearer ${server.key}` } }).then(r => r.json()).catch(() => null) as { is_processing?: boolean }[] | null;
     return Array.isArray(slots) ? slots.some(slot => slot.is_processing === true) : null;
@@ -310,6 +317,7 @@ async function main() {
     commit: spawnSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).stdout.trim(),
     dirtyWorkingTree: spawnSync("git", ["status", "--porcelain"], { cwd: root, encoding: "utf8" }).stdout.trim().length > 0,
     protocol: PROTOCOL_VERSION, prompt: PROMPT_VERSION, runtimeBuild: RUNTIME_BUILD, context: CONTEXT, mode: MODE,
+    decode: DECODE === "compact" ? "compact GBNF grammar (shipped)" : { comparison: "response_format json_schema, allows indentation" },
     thinking: MODE === "off" ? false : { experiment: "thinking mode, outside the planned bounded configuration", reasoningBudget: REASONING_BUDGET },
     timeoutMs: TIMEOUT_MS, repeats, timerCheck: { requestedMs: 200, measuredMs: Math.round(now() - t0) },
     machine: { os: `${platform()} ${release()}`, cpu: cpus()[0]?.model, logicalCpus: cpus().length,

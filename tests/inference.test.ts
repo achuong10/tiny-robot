@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LIMITS, parseReply, replySchema } from "../src/inference/contract.ts";
+import { compactGrammar, LIMITS, parseReply, replySchema } from "../src/inference/contract.ts";
 import { buildRequest, RULES } from "../src/inference/request.ts";
 import { observe } from "../src/lessons/observation.ts";
 import { createFirstRoom } from "../src/lessons/first-room.ts";
@@ -57,6 +57,34 @@ describe("reply parser", () => {
     expect(schema).toContain('"enum":["cube-a","cube-b"]');
     expect(schema).toContain('"enum":["dock-1"]');
     expect(schema).toContain('"avoidZoneIds":{"type":"array","maxItems":0}');
+  });
+});
+
+// The compact grammar has no recursion, so its root rule maps onto a regex.
+const grammarRegex = (grammar: string): RegExp => {
+  const root = grammar.split("\n")[0]?.replace(/^root ::= /, "") ?? "";
+  const char = String.raw`(?:[^"\\\x7F\x00-\x1F]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))`;
+  const source = root.replace(/"((?:[^"\\]|\\.)*)"|char|\(|\s+/g, (m, lit: string | undefined) =>
+    lit !== undefined ? lit.replace(/\\(.)/g, "$1").replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : m === "char" ? char : m === "(" ? "(?:" : "");
+  return new RegExp(`^${source}$`);
+};
+
+describe("compact grammar", () => {
+  const regex = grammarRegex(compactGrammar(replySchema(observation)));
+  it("is the decoding constraint every request carries", () => {
+    const built = buildRequest({ observation, instruction: "Bring the cube to the dock.", transcript: [] });
+    expect(built.ok && built.request.grammar).toBe(compactGrammar(replySchema(observation)));
+  });
+  it("accepts the compact form of each valid reply kind", () => {
+    for (const reply of [plan, { kind: "clarify", question: "Which cube: \"A\" or B?", optionIds: ["cube-a", "cube-b"] },
+      { kind: "clarify", question: "Which?", optionIds: [] }, { kind: "cannot_complete", reason: "The robot cannot stack cubes." }])
+      expect(JSON.stringify(reply)).toMatch(regex);
+  });
+  it("rejects indentation, unknown IDs and over-long lists", () => {
+    expect(JSON.stringify(plan, null, 2)).not.toMatch(regex);
+    expect(JSON.stringify({ ...plan, actions: [{ kind: "pick_up", objectId: "cube-z" }] })).not.toMatch(regex);
+    expect(JSON.stringify({ ...plan, actions: Array(13).fill(plan.actions[1]) })).not.toMatch(regex);
+    expect(JSON.stringify({ kind: "cannot_complete", reason: "x".repeat(LIMITS.text + 1) })).not.toMatch(regex);
   });
 });
 

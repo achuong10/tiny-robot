@@ -107,8 +107,8 @@ export function parseReply(raw: string, observation: Observation): ParseResult {
   }
 }
 
-// JSON Schema for runtime-constrained decoding. It narrows generation; it is
-// not trusted, and parseReply still validates every reply.
+// JSON Schema describing the reply. Decoding uses compactGrammar(replySchema(...));
+// neither is trusted, and parseReply still validates every reply.
 export function replySchema(observation: Observation): object {
   const k = known(observation);
   const str = { type: "string", minLength: 1, maxLength: LIMITS.text };
@@ -128,4 +128,35 @@ export function replySchema(observation: Observation): object {
       object({ kind: { const: "cannot_complete" }, reason: str }),
     ],
   };
+}
+
+// GBNF for the subset of JSON Schema that replySchema uses, with no
+// whitespace outside strings. The runtime's own schema conversion allows
+// indentation, which Gemma 4 uses and which roughly doubles reply tokens.
+// This grammar is the shipped decoding (adopted October 24; see docs/verification.md).
+type SchemaNode = Readonly<{
+  oneOf?: readonly SchemaNode[]; const?: unknown; enum?: readonly unknown[]; type?: string;
+  minLength?: number; maxLength?: number; items?: SchemaNode; minItems?: number; maxItems?: number;
+  properties?: Readonly<Record<string, SchemaNode>>;
+}>;
+const literal = (s: string): string => `"${s.replace(/[\\"]/g, c => `\\${c}`)}"`;
+const json = (v: unknown): string => literal(JSON.stringify(v));
+
+export function compactGrammar(schema: object): string {
+  const node = (s: SchemaNode): string => {
+    if (s.oneOf) return `(${s.oneOf.map(node).join(" | ")})`;
+    if ("const" in s) return json(s.const);
+    if (s.enum) return `(${s.enum.map(json).join(" | ")})`;
+    if (s.type === "string" && s.maxLength !== undefined) return `"\\"" char{${s.minLength ?? 0},${s.maxLength}} "\\""`;
+    if (s.type === "array" && s.maxItems === 0) return `"[]"`;
+    if (s.type === "array" && s.items && s.maxItems !== undefined) {
+      const item = node(s.items), min = s.minItems ?? 0, rest = `("," ${item}){${Math.max(0, min - 1)},${s.maxItems - 1}}`;
+      return min > 0 ? `"[" ${item} ${rest} "]"` : `"[" (${item} ${rest})? "]"`;
+    }
+    if (s.type === "object" && s.properties)
+      return `"{" ${Object.entries(s.properties).map(([k, v]) => `${literal(`${JSON.stringify(k)}:`)} ${node(v)}`).join(` "," `)} "}"`;
+    throw new Error(`compactGrammar: unsupported schema node ${JSON.stringify(s).slice(0, 80)}`);
+  };
+  return `root ::= ${node(schema as SchemaNode)}\n` +
+    String.raw`char ::= [^"\\\x7F\x00-\x1F] | "\\" (["\\/bfnrt] | "u" [0-9a-fA-F]{4})` + "\n";
 }

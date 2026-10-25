@@ -22,9 +22,11 @@
     "dev:desktop": "node scripts/desktop.mjs dev",
     "build:desktop": "node scripts/desktop.mjs build --no-bundle",
     "check": "npm run typecheck && npm test && npm run check:docs",
-    "check:docs": "node scripts/check-plan.mjs"
+    "check:docs": "node scripts/check-plan.mjs",
+    "package:windows": "node scripts/desktop.mjs build --bundles nsis"
   },
   "dependencies": {
+    "@tauri-apps/api": "2.12.4",
     "pixi.js": "8.22.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"

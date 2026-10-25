@@ -1,0 +1,53 @@
+use serde::Serialize;
+
+// Bundled model catalog. One entry for P3 (Alex, October 24); multipliers are
+// placeholders until frozen qualification sets catalog values. Entries are
+// pinned by immutable URL, byte length and SHA-256; nothing else is fetched.
+
+pub const RUNTIME_BUILD: &str = "b11669";
+
+#[derive(Clone, Copy)]
+pub struct Sampling {
+    pub temperature: f64,
+    pub top_p: f64,
+    pub top_k: u32,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct Model {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub tier: &'static str,
+    pub url: &'static str,
+    pub bytes: u64,
+    pub sha256: &'static str,
+    pub file: &'static str,
+    pub source: &'static str,
+    pub license: &'static str,
+    pub license_url: &'static str,
+    pub multiplier: f64,
+    pub note: &'static str,
+    #[serde(skip)]
+    pub sampling: Sampling,
+}
+
+pub const CATALOG: &[Model] = &[Model {
+    id: "gemma-4-e4b-it-qat-q4_0",
+    name: "Gemma 4 E4B",
+    tier: "Balanced",
+    url: "https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf/resolve/4b4a2c1d584be7264f87aac328a1bc739ce81b6c/gemma-4-E4B_q4_0-it.gguf",
+    bytes: 5_154_941_280,
+    sha256: "676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee",
+    file: "gemma-4-E4B_q4_0-it.gguf",
+    source: "google/gemma-4-E4B-it-qat-q4_0-gguf revision 4b4a2c1d584be7264f87aac328a1bc739ce81b6c",
+    license: "Apache-2.0",
+    license_url: "https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf",
+    multiplier: 1.0,
+    note: "Development measurement on one desktop: replies took about 1 s with a graphics card and about 6 s on the processor alone.",
+    sampling: Sampling { temperature: 1.0, top_p: 0.95, top_k: 64 },
+}];
+
+pub fn find(id: &str) -> Option<&'static Model> {
+    CATALOG.iter().find(|m| m.id == id)
+}

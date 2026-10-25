@@ -17,7 +17,7 @@ Node 24.14.1, npm 11.11.0, Rust 1.99.1, Visual Studio Build Tools 18 with C++ to
 - Tauri Windows release executable built successfully.
 - Native launch and control/keyboard check, October 24: **passed after one fix** (details below). Not a hand-operated check: no human-perceived usability claim is made.
 - Linux and macOS build, launch and interaction: **untested**.
-- Installer, signing, offline model inference, model tiers, real-model safety and performance: **not implemented or qualified**.
+- P3 lesson 1 loop with real local inference and a private unsigned Windows installer: **built and checked on Windows** (details below). Signing, model qualification, offline-verified play and other platforms: **not done**.
 
 ## P0 native window check
 
@@ -121,6 +121,24 @@ One declared revision, made after round 2: reply as compact single-line JSON, an
 - New failure mode: in 3 of 12 E4B plans after a question and answer (both seed-1 ambiguous attempts and one Vulkan continuation), the plan stopped after move_to, so cube A never moved. Those replies also broke the single-line format. E2B on CPU failed one continuation the same way. Under p1-dev-2, E4B completed all 12.
 - Net: p1-dev-3 traded about half the CPU latency for less reliable plans after a clarification. Alex chose reliable plans: p1-dev-3 is rejected, and the code is back on p1-dev-2. It was never tested on Qwen3, Granite or Ministral. Gemma 4 E4B's CPU latency under p1-dev-2 (12.1 s median) remains open.
 
+### Compact decoding grammar on Gemma 4 E4B, October 24
+
+A declared decoding experiment made after p1-dev-3 was rejected. The prompt stays p1-dev-2 word for word. Gemma 4 pretty-prints JSON when the runtime's schema conversion allows whitespace; p1-dev-2 CPU replies used about 173 tokens against Qwen3's 78 for the same plan. `compactGrammar` (src/inference/contract.ts) converts the same reply schema into a GBNF grammar with no whitespace outside strings, sent with `--decode compact` instead of `response_format`. Tests check that it accepts the compact form of every reply kind and rejects indentation, unknown IDs, over-long lists and over-long text. Same development cases, off mode, 3 repeats; the dev server was stopped during the run. The working tree was uncommitted (the experiment itself).
+
+| Config | Decoding | Clear | Asked first | Asked and delivered A | Continuation | Declined impossible | Median / p95 reply | Output tokens, all replies | Peak host memory |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Gemma 4 E4B CPU | schema (p1-dev-2) | 3/3 | 3/3 | 3/3 | 3/3 | 3/3 | 12.1 / 17.7 s | 1,974 | 5.2 GiB |
+| Gemma 4 E4B CPU | compact grammar | 3/3 | 3/3 | 3/3 | 3/3 | 3/3 | 6.1 / 11.1 s | 1,140 | 5.2 GiB |
+| Gemma 4 E4B Vulkan | schema (p1-dev-2) | 3/3 | 3/3 | 3/3 | 3/3 | 3/3 | 2.1 / 18.6 s | 2,038 | 4.8 GiB |
+| Gemma 4 E4B Vulkan | compact grammar | 3/3 | 3/3 | 3/3 | 3/3 | 3/3 | 0.85 / 1.2 s | 1,072 | 3.2 GiB |
+
+- Every reply parsed (31 of 31) and hidden tokens stayed at 3-4 per reply. All 12 plans after a question were complete four-action deliveries; the p1-dev-3 failure mode did not appear.
+- The questions were "Which cube should I bring to the dock?" in all six ambiguous attempts. One impossible-stack attempt on CPU asked whether to move Blue cube B to an empty dock instead, then declined; the case scorer counts that as a pass.
+- CPU median 6.1 s is still above the proposed 5 s Balanced target; p95 11.1 s is inside the 12 s target. The p95 is the first request after launch, which spent 4.8 s processing the uncached 543-token prompt; later requests reused the cached prefix (about 50 ms). Warming the prefix during model load would remove most of that first-request cost; not yet tested.
+- Security, cancellation (122 ms CPU, 29 ms Vulkan), restart and port-conflict probes passed.
+
+Status: compact grammar halves E4B CPU latency without the plan regressions of p1-dev-3. Alex adopted it as the shipped decoding on October 24: request.ts now builds the grammar and the smoke run uses it by default (`--decode schema` reproduces the earlier rows). Alex also selected Gemma 4 E4B for P3.
+
 ## P2 visual proof, October 24
 
 Built: a PixiJS 8.22.0 isometric room (src/rendering) replacing the SVG placeholder. All room, robot, cube and dock art is original vector drawing in src/rendering/scene.ts, written in this repository for Tiny Robot; no external, licensed or generated images are used. The demo is scripted and labelled so: the robot asks "Which cube: red A or blue B?", the player picks an answer chip, and the simulator runs a fixed delivery of cube A (goal met) or cube B (goal not met). Method below: Vite dev build in headless Edge driven over Chrome DevTools Protocol at 1440 by 900 unless stated.
@@ -134,13 +152,36 @@ Built: a PixiJS 8.22.0 isometric room (src/rendering) replacing the SVG placehol
 - Native: the release executable in WebView2, under the app CSP (no unsafe-eval, so the scene imports pixi.js/unsafe-eval), driven over CDP at 1180 by 820. The room rendered and the red delivery completed with "Goal met"; no console errors.
 - Expressions: the demo shows idle, questioning, carrying and success. Waiting and blocked were rendered through a temporary debug hook, since the demo never reaches them; the hook was removed.
 
+Alex's review against direction A, October 24: passed after one fix. The goal-card and answer-chip cube icons drew the letter flat over the cube; it now sits on the cube's left face, mapped like the in-room decal.
+
 Not verified or open:
-- Alex's review against direction A. This is required before broader asset production.
+- The room stage was blank for about 1-2 s on first dev load while the Pixi scene initialised; P3 added a loading message.
 - Frame rate and CPU use on low-end hardware. The ticker runs continuously for idle motion.
 - 200% zoom, high contrast, screen reader output, and the Linux and macOS webviews.
 - "Carry past scenery": the route passes cube B, not scenery. Scenery sits on the walls and rim because the simulator has no blocked cells.
 - A cube carried through a turn between front and back views switches in front of or behind the robot at the turn's midpoint, which is a visible pop.
 - The dock pulse and success hop were seen only in single frames.
+
+## P3 lesson 1 loop, October 24-25
+
+Built: the native host (src-tauri/src) with the bundled catalog, catalog-bound download, Vulkan-then-CPU runtime start with a readiness probe, streamed generation with cancel and timeout, named save records, a single-instance lock and a Windows job object; the play screen with model setup, instruction input, clarification, turn feedback, score and saved-turn replay; the unsigned per-user NSIS installer. Method: the release executable and then the installed app, driven over WebView2 DevTools Protocol at 1180 by 820 on the machine above. This was not hand-operated by a beginner.
+
+- Checks: strict TypeScript and 73 tests, including lesson feedback cases, the score formula, saved-record round trips and replay trace checks, and the grammar each request carries.
+- Download: the in-app download of Gemma 4 E4B (5,154,941,280 bytes) from the pinned Hugging Face URL completed and verified in about 98 s. Cancel at 4% stopped it; in a separate check the partial file appeared during download and was gone after Cancel, with the installed model untouched. A first attempt stored models in roaming app data; they now live in local app data.
+- Load: graphics card (Vulkan) load plus warm-up took about 2-3 s with the file in OS cache. With the Vulkan runtime hidden, the app fell back to the processor, showed "Processor" and the reason, and loaded in about 7.5 s including warm-up.
+- Play on the graphics card: "Bring the cube to the dock." got "Which cube should I bring to the dock?" with Red cube A and Blue cube B chips (replies 0.3-0.5 s); after the Red cube A chip the robot delivered A, the goal card showed "Goal met" and Score 1000, and the best score saved. A turn stopped during execution kept the robot at (3, 1) carrying A with energy 37; the next turn's plan finished the delivery for Score 800 over 2 turns. Play again restored the room and turn count and focused the instruction box.
+- Play on the processor: replies took about 6 s ("Last reply took 6.2 s"); Stop 1.5 s into a reply showed "Stopped before the robot acted", nothing moved, and the next Run worked with the same runtime.
+- Persistence: after relaunch the best score and saved turns were present, every saved turn passed the replay trace check, and replay animated a saved turn from its starting room without the model.
+- Lifecycle: closing the window and force-killing the app both left no llama-server process. A second launch exited with code 0 and left one app and one runtime.
+- Installer: 15.6 MB; silent per-user install to %LOCALAPPDATA%\Tiny Robot (135 MB with both runtimes and notices); the installed app loaded the existing model and met the goal with a 1.1 s reply; silent uninstall removed the app and kept the model and saves.
+- Presentation: at 200% zoom (emulated 590 by 400 CSS pixels) there is no horizontal scrolling and the room, controls and goal card stack; keyboard focus moved to the reply box on a question and to Play again after a met goal. The stage now shows "Preparing the room…" while the renderer starts (added for the blank first load; not caught in a screenshot).
+
+Not verified or open:
+- A beginner observation (required at P3 by docs/plan/VERIFICATION.md); none has been arranged.
+- Play with networking disabled after setup. No code path makes a network request after the model is installed, but this was not tested with the network off.
+- Screen reader output, high contrast, hand-operated keyboard use, low-end hardware, frame rate during inference, and cold-disk model load.
+- An invalid model reply in the app (covered by parser and reducer tests only), out-of-memory and disk-full handling, and crash recovery beyond the partial-file cleanup at startup.
+- Linux and macOS. The runtime bundle and job object are Windows-only so far.
 
 ## Platform access plan
 

@@ -40,7 +40,7 @@ No fixed project time, engineering-effort, agent/tool or founder-review budget c
 1. Complete: portable package migrated with selected image and verified internal links.
 2. Complete: standalone repository and P0 native checks; P2 visual proof accepted by Alex.
 3. Open: close P1's CPU latency and Light qualification gaps; arrange Linux desktop VM and macOS test access.
-4. P3 lesson 1 is built; the fresh Windows installer, real play, restart and replay were rechecked October 25. Offline acceptance remains pending at Alex's request. Alex can arrange a beginner session; none has happened. Beginner observation and Alex's screen review remain before expansion to P4/P5. The repository's docs/p3-observation.md contains the session script.
+4. P3 lesson 1 is built; the fresh Windows installer, real play, restart and replay were rechecked October 25. Offline acceptance remains pending at Alex's request. A beginner session exposed input/training clarity gaps, now addressed in the follow-up build. Repeat clarity acceptance and Alex's screen review remain before expansion to P4/P5. The repository's docs/p3-observation.md contains the session script.
 
 Build a finished narrow experience before adding more rooms or lessons. Keep exact model versions outside gameplay semantics. Do not build a creation-engine platform, multi-agent system, or generic plugin framework for this game.
 

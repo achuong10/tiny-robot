@@ -1,31 +1,50 @@
-import type { Outcome } from "../application/attempt.ts";
+import type { Attempt, Outcome } from "../application/attempt.ts";
+import { turnFacts } from "../application/facts.ts";
+import type { SessionFacts } from "../application/facts.ts";
 import { runPlan } from "../domain/world.ts";
 import type { Cell, Frame, World } from "../domain/world.ts";
 import { LIMITS, parseReply, PROTOCOL_VERSION } from "../inference/contract.ts";
 import type { Reply } from "../inference/contract.ts";
 import { PROMPT_VERSION } from "../inference/request.ts";
 import type { Exchange } from "../inference/request.ts";
+import type { Card, Lesson } from "../lessons/lesson.ts";
 import { observe } from "../lessons/observation.ts";
+import { knownEvaluator, LESSONS, savedEvaluator } from "../lessons/registry.ts";
 
 // Versioned local records. Turns keep what the attempt actually did, so a
 // saved turn replays from its starting room without inference.
+// Turn version 1 (P3, lesson 1 only) has no session evidence. Version 2 adds
+// the evaluator, the goal and private card shown to the player, cumulative
+// session facts before and after the turn, and any accepted question left
+// unanswered. Sessions version 2 holds turns of either version; scores keep
+// their version 1 format and lessonId/modelId keys.
 
-export const RECORD_VERSION = 1;
+export const TURN_VERSION = 2;
+export const SESSIONS_VERSION = 2;
+export const PROGRESS_VERSION = 1;
 export const KEEP_TURNS = 20;
 
-export type TurnRecord = Readonly<{
-  version: 1; id: string; sessionId: string; lessonId: string; lessonVersion: number; turn: number; at: string;
+type TurnBase = Readonly<{
+  id: string; sessionId: string; lessonId: string; lessonVersion: number; turn: number; at: string;
   model: Readonly<{ id: string; name: string; sha256: string; backend: string; runtimeBuild: string; multiplier: number }>;
   protocol: string; promptVersion: string; instruction: string; transcript: readonly Exchange[];
   reply: Reply | null; outcome: Outcome; startWorld: World; frames: readonly Frame[];
   met: boolean; score: number | null;
   timings: readonly Readonly<{ ms: number; firstTokenMs: number | null; completionTokens: number | null }>[];
 }>;
-export type Sessions = Readonly<{ version: 1; turns: readonly TurnRecord[] }>;
+export type LegacyTurn = TurnBase & Readonly<{ version: 1 }>;
+export type TurnResult = Readonly<{ delivered: boolean; route: "kept" | "missed" | null; asked: boolean }>;
+export type EvidenceTurn = TurnBase & Readonly<{
+  version: 2; goal: string; card: Card | null; evaluator: Readonly<{ id: string; version: number }>;
+  factsBefore: SessionFacts; factsAfter: SessionFacts;
+  unanswered: Readonly<{ question: string; optionIds: readonly string[] }> | null; result: TurnResult;
+}>;
+export type TurnRecord = LegacyTurn | EvidenceTurn;
+export type Sessions = Readonly<{ version: 2; turns: readonly TurnRecord[] }>;
 export type Best = Readonly<{ score: number; turns: number; at: string }>;
 export type Progress = Readonly<{ version: 1; best: Readonly<Record<string, Best>> }>;
 
-export const emptySessions: Sessions = { version: 1, turns: [] };
+export const emptySessions: Sessions = { version: 2, turns: [] };
 export const emptyProgress: Progress = { version: 1, best: {} };
 
 const object = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -69,8 +88,8 @@ function outcome(v: unknown): v is Outcome {
   }
 }
 
-function turn(v: unknown): v is TurnRecord {
-  if (!object(v) || v.version !== RECORD_VERSION || !nonempty(v.id) || !nonempty(v.sessionId) || !nonempty(v.lessonId) ||
+function base(v: unknown): v is TurnBase & Record<string, unknown> {
+  if (!object(v) || !nonempty(v.id) || !nonempty(v.sessionId) || !nonempty(v.lessonId) ||
       !integer(v.lessonVersion) || v.lessonVersion < 1 || !integer(v.turn) || v.turn < 1 ||
       !text(v.at) || !Number.isFinite(Date.parse(v.at)) || !nonempty(v.protocol) || !nonempty(v.promptVersion) ||
       !text(v.instruction) || !world(v.startWorld) || !outcome(v.outcome) || typeof v.met !== "boolean" || !nullableNumber(v.score)) return false;
@@ -82,6 +101,48 @@ function turn(v: unknown): v is TurnRecord {
   if (!Array.isArray(v.timings) || !v.timings.every(t => object(t) && number(t.ms) && nullableNumber(t.firstTokenMs) && nullableNumber(t.completionTokens))) return false;
   return v.reply === null || parseReply(JSON.stringify(v.reply), observe(v.startWorld, {})).ok;
 }
+
+const ids = (v: unknown, allowed: readonly string[]): v is string[] =>
+  Array.isArray(v) && v.every(id => text(id) && allowed.includes(id)) && unique(v);
+const facts = (v: unknown, zones: readonly string[]): v is SessionFacts => object(v) && Object.keys(v).length === 3 &&
+  ids(v.enteredZoneIds, zones) && ids(v.avoidRequestedZoneIds, zones) && typeof v.asked === "boolean";
+const sameFacts = (a: SessionFacts, b: SessionFacts): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+// Version 2 evidence must be the transition its own trace implies: the
+// starting facts plus the committed frames, accepted plan and question use.
+// A known evaluator must also reproduce the saved results from the saved card.
+function evidence(v: TurnBase & Record<string, unknown>): boolean {
+  const zones = Object.keys(v.startWorld.zones), card = v.card, ev = v.evaluator, q = v.unanswered, r = v.result;
+  if (!nonempty(v.goal) || !(card === null || (object(card) && Object.keys(card).length === 2 && nonempty(card.dockId) && nonempty(card.label) &&
+        v.startWorld.docks.some(d => d.id === card.dockId))) ||
+      !object(ev) || !nonempty(ev.id) || !integer(ev.version) || ev.version < 1 ||
+      !facts(v.factsBefore, zones) || !facts(v.factsAfter, zones) ||
+      !(q === null || (object(q) && nonempty(q.question) && Array.isArray(q.optionIds) && q.optionIds.every(text))) ||
+      !object(r) || typeof r.delivered !== "boolean" || typeof r.asked !== "boolean" ||
+      !(r.route === null || r.route === "kept" || r.route === "missed")) return false;
+  // Only a turn stopped while the robot waited for a reply leaves a question unanswered.
+  if (q !== null && v.outcome.kind !== "stopped") return false;
+  const asked = v.transcript.length > 0 || q !== null;
+  if (!sameFacts(turnFacts(v.factsBefore, v.startWorld, v.frames, v.reply, asked), v.factsAfter) || r.asked !== v.factsAfter.asked) return false;
+  // A lesson this build knows is judged only by its own evaluator.
+  const lesson = LESSONS.find(l => l.info.id === v.lessonId && l.info.version === v.lessonVersion);
+  if (lesson && (lesson.evaluator.id !== ev.id || lesson.evaluator.version !== ev.version)) return false;
+  const evaluator = savedEvaluator(ev.id, ev.version, card as Card | null);
+  if (!evaluator) return !knownEvaluator(ev.id, ev.version); // an unknown one is kept, shown with an explicit limit
+  const e = evaluator.evaluate(v.frames.at(-1)?.world ?? v.startWorld, v.factsAfter);
+  return e.delivered === r.delivered && e.route === r.route && e.asked === r.asked && e.met === v.met;
+}
+
+function turn(v: unknown): v is TurnRecord {
+  if (!base(v)) return false;
+  if (v.version === 1) return true;
+  return v.version === TURN_VERSION && evidence(v);
+}
+
+// Whether this build can explain a saved turn with its own lesson and evaluator.
+export const supportedTurn = (t: TurnRecord): boolean => t.version === 1
+  ? t.lessonId === "first-room" && t.lessonVersion === 1
+  : savedEvaluator(t.evaluator.id, t.evaluator.version, t.card) !== undefined;
 
 function best(v: unknown): v is Best {
   return object(v) && integer(v.score) && integer(v.turns) && v.turns > 0 && text(v.at) && Number.isFinite(Date.parse(v.at));
@@ -95,23 +156,42 @@ export function parseSessions(json: string | null): Readonly<{ value: Sessions; 
   const v = decode(json);
   if (!object(v) || !Array.isArray(v.turns))
     return { value: emptySessions, notice: "Saved turns were invalid and were not loaded." };
-  if (v.version !== RECORD_VERSION)
+  if (v.version !== 1 && v.version !== SESSIONS_VERSION)
     return { value: emptySessions, notice: "Saved turns are from an unsupported version and were not loaded." };
-  const turns = v.turns.filter(turn).slice(0, KEEP_TURNS);
-  return { value: { version: 1, turns }, notice: turns.length === v.turns.length ? null : "Some saved turns were invalid or exceeded the history limit and were not loaded." };
+  // A version 1 file holds only version 1 turns.
+  const turns = v.turns.filter((t): t is TurnRecord => turn(t) && (v.version === SESSIONS_VERSION || t.version === 1)).slice(0, KEEP_TURNS);
+  return { value: { version: 2, turns }, notice: turns.length === v.turns.length ? null
+    : "Some saved turns were invalid, unsupported or exceeded the history limit and were not loaded." };
 }
 export function parseProgress(json: string | null): Readonly<{ value: Progress; notice: string | null }> {
   if (json === null) return { value: emptyProgress, notice: null };
   const v = decode(json);
   if (!object(v) || !object(v.best))
     return { value: emptyProgress, notice: "Saved scores were invalid and were not loaded." };
-  if (v.version !== RECORD_VERSION)
+  if (v.version !== PROGRESS_VERSION)
     return { value: emptyProgress, notice: "Saved scores are from an unsupported version and were not loaded." };
   const entries = Object.entries(v.best).filter((entry): entry is [string, Best] => best(entry[1]));
   return { value: { version: 1, best: Object.fromEntries(entries) }, notice: entries.length === Object.keys(v.best).length ? null : "Some saved scores were invalid and were not loaded." };
 }
 
-export const addTurn = (s: Sessions, t: TurnRecord): Sessions => ({ version: 1, turns: [t, ...s.turns].slice(0, KEEP_TURNS) });
+// The record of a finished live turn: only committed frames, with the
+// lesson's goal, card, evaluator and the session evidence around the turn.
+export type TurnContext = Readonly<{ id: string; sessionId: string; at: string; model: TurnBase["model"]; score: number | null; timings: TurnBase["timings"] }>;
+export function evidenceTurn(s: Attempt & Readonly<{ outcome: Outcome }>, lesson: Lesson, c: TurnContext): EvidenceTurn {
+  const { info, evaluator } = lesson, e = evaluator.evaluate(s.world, s.facts);
+  return {
+    version: 2, id: c.id, sessionId: c.sessionId, lessonId: info.id, lessonVersion: info.version, turn: s.turns, at: c.at, model: c.model,
+    protocol: PROTOCOL_VERSION, promptVersion: PROMPT_VERSION, instruction: s.instruction, transcript: s.transcript,
+    reply: s.plan?.reply ?? null, outcome: s.outcome, startWorld: s.turnStart, frames: s.plan?.frames.slice(0, s.cursor) ?? [],
+    met: e.met, score: e.met ? c.score : null, timings: c.timings,
+    goal: info.goal, card: evaluator.card, evaluator: { id: evaluator.id, version: evaluator.version },
+    factsBefore: s.turnFacts, factsAfter: s.facts,
+    unanswered: s.unanswered ? { question: s.unanswered.question, optionIds: s.unanswered.optionIds } : null,
+    result: { delivered: e.delivered, route: e.route, asked: e.asked },
+  };
+}
+
+export const addTurn = (s: Sessions, t: TurnRecord): Sessions => ({ version: 2, turns: [t, ...s.turns].slice(0, KEEP_TURNS) });
 
 export function recordBest(p: Progress, key: string, score: number, turns: number, at: string): Progress {
   const old = p.best[key];

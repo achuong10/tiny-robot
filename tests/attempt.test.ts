@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { createAttempt, pendingRequest, reduce } from "../src/application/attempt.ts";
 import type { Attempt, AttemptEvent } from "../src/application/attempt.ts";
+import { noFacts } from "../src/application/facts.ts";
 import { createFirstRoom, objectiveComplete } from "../src/lessons/first-room.ts";
+import { createStripRoom, STRIP, STRIP_LESSON } from "../src/lessons/marked-strip.ts";
+import { createCardRoom } from "../src/lessons/task-card.ts";
 
 const deliver = JSON.stringify({
   kind: "plan", interpretation: "Deliver Red cube A to Dock 1.",
@@ -212,5 +215,104 @@ describe("attempt lifecycle", () => {
     expect(s.phase).toBe("finished");
     expect(s.outcome).toEqual({ kind: "executed", error: "The robot is not carrying a cube." });
     expect(s.world).toBe(s.initial);
+  });
+});
+
+describe("session facts", () => {
+  const strip = () => createAttempt(createStripRoom(), STRIP_LESSON.zoneDescriptions, "session-1");
+  const plan = (actions: readonly unknown[]) => JSON.stringify({ kind: "plan", interpretation: "Carry A.", actions });
+  const pickUp = { kind: "pick_up", objectId: "cube-a" }, place = { kind: "place", destinationId: "dock-1" };
+  const toDock = (avoid: boolean) => ({ kind: "move_to", targetId: "dock-1", avoidZoneIds: avoid ? [STRIP] : [] });
+  const start = (s: Attempt, raw: string, n = 1) => {
+    s = reduce(s, { type: "run", instruction: "Go", requestId: `r${n}` });
+    return reduce(s, { type: "reply", ticket: ticket(s), raw });
+  };
+  // Advance until the robot stands in the strip.
+  const advanceUntilStrip = (s: Attempt) => {
+    while (s.phase === "executing" && !(s.world.zones[STRIP] ?? []).some(c => c.x === s.world.robot.x && c.y === s.world.robot.y))
+      s = reduce(s, { type: "advance" });
+    return s;
+  };
+
+  it("records a zone only when a committed step enters it", () => {
+    let s = start(strip(), plan([pickUp, toDock(false), place]));
+    expect(s.phase).toBe("executing");
+    // The whole crossing is planned, but nothing is committed yet.
+    expect(s.plan?.frames.length).toBeGreaterThan(2);
+    expect(s.facts.enteredZoneIds).toEqual([]);
+    s = reduce(s, { type: "advance" }); // pick up
+    s = reduce(s, { type: "advance" }); // first move, still outside
+    expect(s.facts.enteredZoneIds).toEqual([]);
+    s = advanceUntilStrip(s);
+    expect(s.facts.enteredZoneIds).toEqual([STRIP]);
+  });
+  it("keeps only committed evidence when stopped before or after a crossing", () => {
+    let before = start(strip(), plan([pickUp, toDock(false), place]));
+    before = apply(before, { type: "advance" }, { type: "advance" }, { type: "stop" });
+    expect(before.facts.enteredZoneIds).toEqual([]);
+    let after = advanceUntilStrip(start(strip(), plan([pickUp, toDock(false), place])));
+    after = reduce(after, { type: "stop" });
+    expect(after.facts.enteredZoneIds).toEqual([STRIP]);
+    // A later careful turn cannot remove it.
+    after = runAll(start(after, plan([toDock(true), place]), 2));
+    expect(after.facts.enteredZoneIds).toEqual([STRIP]);
+  });
+  it("records requested avoidance separately from the route actually taken", () => {
+    const s = runAll(start(strip(), plan([pickUp, toDock(true), place])));
+    expect(s.facts).toEqual({ enteredZoneIds: [], avoidRequestedZoneIds: [STRIP], asked: false });
+    // Avoiding on one move does not cover another move.
+    let t = start(strip(), plan([toDock(true), { kind: "move_to", targetId: "cube-a", avoidZoneIds: [] }]));
+    t = runAll(t);
+    expect(t.facts.avoidRequestedZoneIds).toEqual([STRIP]);
+    expect(t.facts.enteredZoneIds).toEqual([STRIP]);
+  });
+  it("adds nothing for failures, skipped actions or replies that change nothing", () => {
+    let s = start(strip(), plan([place]));
+    expect(s.outcome).toEqual({ kind: "executed", error: "The robot is not carrying a cube." });
+    expect(s.facts.enteredZoneIds).toEqual([]);
+    s = reduce(s, { type: "run", instruction: "Go", requestId: "r2" });
+    s = reduce(s, { type: "failure", ticket: ticket(s), message: "crashed" });
+    expect(s.facts.enteredZoneIds).toEqual([]);
+  });
+  it("records an accepted question, answered or left unanswered", () => {
+    let s = reduce(fresh(), { type: "run", instruction: "Bring the cube to the dock.", requestId: "r1" });
+    s = reduce(s, { type: "reply", ticket: ticket(s), raw: ask });
+    expect(s.facts.asked).toBe(true);
+    const stopped = reduce(s, { type: "stop" });
+    expect(stopped.unanswered?.question).toBe("Which cube?");
+    expect(stopped.facts.asked).toBe(true);
+    // The next turn starts from these facts and clears the unanswered question.
+    const next = reduce(stopped, { type: "run", instruction: "Red cube A.", requestId: "r2" });
+    expect(next.turnFacts.asked).toBe(true);
+    expect(next.unanswered).toBeNull();
+    // An answered exchange is not left unanswered.
+    const answered = reduce(reduce(s, { type: "answer", text: "Red cube A", requestId: "r2" }), { type: "stop" });
+    expect(answered.unanswered).toBeNull();
+    expect(answered.transcript).toHaveLength(1);
+  });
+  it("keeps facts across runtime reloads and clears them on Reset, model change and lesson selection", () => {
+    let s = advanceUntilStrip(start(strip(), plan([pickUp, toDock(false), place])));
+    s = reduce(s, { type: "stop" });
+    const facts = s.facts;
+    s = reduce(s, { type: "runtime", modelSessionId: "session-2" });
+    expect(s.facts).toBe(facts);
+    expect(reduce(s, { type: "reset" }).facts).toEqual(noFacts);
+    expect(reduce(s, { type: "model", modelSessionId: "session-3" }).facts).toEqual(noFacts);
+    const selected = reduce(s, { type: "select", initial: createCardRoom(), zoneDescriptions: {} });
+    expect(selected.facts).toEqual(noFacts);
+    expect(selected.world).toEqual(createCardRoom());
+    expect(selected.turns).toBe(0);
+  });
+  it("ignores lesson selection while busy and rejects replies from the previous lesson", () => {
+    const running = reduce(strip(), { type: "run", instruction: "Go", requestId: "r1" });
+    expect(reduce(running, { type: "select", initial: createCardRoom(), zoneDescriptions: {} })).toBe(running);
+    const old = ticket(running);
+    let s = reduce(running, { type: "stop" });
+    s = reduce(s, { type: "select", initial: createCardRoom(), zoneDescriptions: {} });
+    expect(reduce(s, { type: "reply", ticket: old, raw: plan([pickUp]) })).toBe(s);
+    s = reduce(s, { type: "run", instruction: "Go", requestId: "r1" });
+    // Even a reused request ID cannot match: attempt and revision moved on.
+    expect(reduce(s, { type: "reply", ticket: old, raw: plan([pickUp]) })).toBe(s);
+    expect(pendingRequest(s)?.request.messages[1]?.content).toContain('"dock-2"');
   });
 });

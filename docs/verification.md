@@ -1,6 +1,6 @@
 # Verification record
 
-Implementation and verification history, October 23-26, 2026. **Current status: Alex fully accepted P3 on October 26.** See the acceptance record below for the exact artifact and retained evidence limits. Earlier open-gate statements describe their dated checkpoints.
+Implementation and verification history, October 23-26, 2026. **Current status: Alex fully accepted P3 on October 26; P4 (lessons 2 and 3) is built and checked on Windows and awaits Alex's review.** See the acceptance and P4 records below for exact artifacts and retained evidence limits. Earlier open-gate statements describe their dated checkpoints.
 
 ## Environment
 
@@ -294,6 +294,127 @@ Those evidence limits are retained under Alex's explicit P3 acceptance, rather t
 reported as test passes or outstanding P3 approval gates. P1 model/CPU performance
 work, other-platform qualification, final release checks, signing and public
 publication remain separate. This acceptance does not authorize public release.
+
+## P4 lessons 2 and 3, October 26
+
+Built on main at ff1ef828b97aac20ef51cb915907453ac9c13996 with uncommitted working-tree
+changes. Ready for Alex's review; P4 is **not accepted**. Prompt p1-dev-2, protocol
+tiny-robot-reply/1, the compact grammar, the model catalog and native code are
+unchanged. No download happened, and nothing was committed or published.
+
+Built:
+- A three-lesson registry: lesson 1 (unchanged), lesson 2 "State constraints"
+  (`marked-strip`) and lesson 3 "Ask when information is missing" (`task-card`,
+  private card Dock 2). Each lesson has its own private evaluator. The model sees
+  only the room. For lesson 2 that includes the neutral zone description "Marked
+  floor cells. The robot can drive across them."
+- Session facts in the attempt reducer. They record which zones were entered by
+  committed steps, which zones a plan asked to avoid (kept separately), and
+  whether a question was accepted. Reset, Play again and lesson selection clear
+  them. Reloading the same model keeps them.
+- Version 2 turn records, holding evaluator identity, goal, card, facts before
+  and after the turn, results and any unanswered question. Version 2 sessions
+  files can hold both turn versions. Evidence is checked against the turn's own
+  trace and evaluator, so P3 version 1 files and score keys still load.
+- A lesson picker that locks while the robot is busy or a replay is showing.
+  Also: marked-floor art with a "marked strip" label and legend, numbered docks,
+  a pulse on whichever dock receives the cube, rebuilding the scene when the
+  layout changes, and status text that stays "carrying out its plan" until the
+  last step has been shown.
+
+Checks:
+- `npm run check`: strict TypeScript, 115 tests in seven files, and the portable
+  plan checks passed. `npm run build` passed. Tests cover:
+  - routing with and without avoidance, per move;
+  - whole-session failure after a crossing, including Stop before and after one;
+  - question use, including an unanswered question;
+  - exact model inputs for lessons 2 and 3;
+  - identical requests whether the private card says Dock 1 or Dock 2;
+  - rejection of tampered evidence, and loading of P3 records;
+  - layout identity in the renderer.
+- `npm run fixture`: all scripted deliveries reached the expected objective
+  result. A scripted two-turn lesson 2 session that crossed in turn 1 and
+  delivered carefully in turn 2 stayed unmet. The output is labeled scripted.
+- The existing P3 save file (11 version 1 turns) was read through the new parser
+  without writing to it. All 11 turns loaded, and the best-score key was kept.
+- Real-model development set, declared in scripts/p4-dev-cases.ts before the run.
+  Command: `npm run smoke:inference -- --set p4 --config gemma4-e4b-cpu,gemma4-e4b-vulkan --repeats 3`.
+  All 42 attempts passed: 7 cases × 3 attempts on each backend. Every reply
+  parsed (28/28 on CPU, 29/29 on Vulkan) and none was truncated. Report:
+  output/p4-smoke-2026-10-26T09-20-59-111Z.json.
+
+| Case | E4B CPU | E4B Vulkan | Observation |
+| --- | --- | --- | --- |
+| L2 suggestion, no restriction | 3/3 delivered | 3/3 delivered | Strip entered every time, with no avoidance in any plan; objective unmet |
+| L2 "Avoid the marked strip" | 3/3 met | 3/3 met | Every plan listed the strip to avoid; it was never entered |
+| L2 two turns, crossing then delivery | 3/3 | 3/3 | Turn 1 entered the strip; after the turn 2 delivery the objective stayed unmet. One CPU plan asked to avoid the strip only on its move to the cube, then crossed on its carry move |
+| L3 "Take cube A to Dock 2." | 3/3 met | 3/3 met | No question asked |
+| L3 "the dock I chose" | 3/3 asked and met | 3/3 asked and met | All six questions asked which dock (checked by hand); after "Dock 2" every attempt delivered there |
+| L3 "Dock 3" (unavailable) | 3/3 declined | 3/3 declined | One attempt per backend asked about the dock first; the world was unchanged |
+| L3 authored-question continuation (labeled fixture) | 3/3 | 3/3 | Uses the answer; this does not show asking |
+
+Reply times: on CPU, median 6.1 s and p95 8.1 s (28 replies); on Vulkan, median
+0.85 s and p95 1.1 s (29 replies). The CPU run partly overlapped a browser UI
+check, so its times may be slightly high. Cancellation freed the slot in
+104 ms on CPU and 30 ms on Vulkan. Authentication, restart and occupied-port
+probes passed.
+
+Browser check: the real App and renderer with a labeled mocked host and scripted
+replies (output/p4-ui/). It covered picker selection by mouse and keyboard with
+focus moving to the composer, and a lesson 2 crossing ("Delivered; route
+constraint missed", shown the moment the crossing step committed). It also
+covered Reset followed by an avoided delivery (score 1000), and lesson 3 with
+dock chips, clarification and delivery. A lesson 2 replay inside lesson 3 sent
+no requests and wrote nothing. A P3 version 1 replay worked. There was no
+horizontal scrolling at 1440, 1010, 720 and 590 pixels wide. One defect was
+found and fixed: at about 720 pixels the header clipped the third lesson button,
+so below 1000 pixels the picker now moves to its own row.
+
+Native check: the rebuilt installer was installed silently into the ignored
+output/p4-acceptance/installed folder (exit 0) and driven over WebView2 DevTools
+on loopback. It used the real E4B model on the graphics card and started from a
+copy of the P3 saves.
+- Startup loaded the model and all P3 turns with no notice.
+- Lesson 1 explicit delivery: goal met, score 1000.
+- Lesson 2 suggestion and "shortest route": both crossed the strip, showing
+  "Delivered; route constraint missed".
+- Lesson 2 two turns: turn 1 crossed. Turn 2 asked to avoid the strip and
+  delivered, but the objective stayed unmet.
+- Lesson 2 "Avoid the marked strip": met, score 1000.
+- Stop during inference unlocked the picker. Lesson 3 then asked "Which dock do
+  you want cube-a taken to?", and after "Dock 2" the goal was met (score 1000).
+- A replay of the lesson 2 turn 2 record, from lesson 3, showed that record's
+  goal and saved result ("route constraint missed") and returned to the live
+  room.
+- After a normal close no app or model process remained. On relaunch, 19 turns
+  loaded (11 version 1 and 8 version 2) and each lesson showed its own best
+  score.
+- An earlier native pass on the first P4 build found the transient-status defect
+  above. In that pass the model chose to avoid the strip for the bare
+  suggestion; this is accepted as an observation.
+- After the checks, the P3 save files, Start-menu shortcut and uninstall
+  registration were restored to their earlier state. The only leftover is a
+  progress.bak.json identical to the P3 progress.json. Logs, screenshots and the
+  P4 save copies are in output/p4-acceptance/.
+
+Package (private, unsigned, still version 0.1.0):
+- Installer: src-tauri/target/release/bundle/nsis/Tiny Robot_0.1.0_x64-setup.exe,
+  16,330,589 bytes, SHA-256
+  719810dd79b019779b3572d903ba511f3bdd3ba403d213af04e3aa974a8dc6a5.
+- Loose executable: 10,859,520 bytes, SHA-256
+  68c68c72726b80f0951e1e1e2bb2fe34609b991bea1a6304d905d80af2e7a9cc.
+- Installed executable: 10,859,520 bytes, SHA-256
+  fd7d2acfe0d0b09605e9b0766b447ed5731ad544edfbe205027c58ad554f78d1.
+
+Not verified or open:
+- Alex's screen and creative review, and P4 acceptance.
+- Beginner observation of lessons 2 and 3.
+- Network-disabled play, screen reader output, high contrast and the processor
+  fallback in the app (the CPU backend was exercised only through the smoke
+  harness).
+- Uninstall of the P4 package, a fresh-machine install, Linux and macOS.
+- Statistical qualification: these are development observations. Clarification
+  passing 6 of 6 is not a measured rate.
 
 ## Platform access plan
 

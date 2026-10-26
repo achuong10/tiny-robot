@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Application } from "pixi.js";
 import type { World } from "../domain/world.ts";
+import { layoutKey } from "../rendering/motion.ts";
 import { RoomScene } from "../rendering/scene.ts";
 import type { Mood } from "../rendering/scene.ts";
 
@@ -11,7 +12,9 @@ type Props = Readonly<{
 
 // React boundary around the Pixi scene. Props change only at interaction and
 // action boundaries; the scene animates between them and reports when the
-// committed world is fully shown.
+// committed world is fully shown. A world with a different layout (another
+// lesson, or a replay of one) rebuilds the scene; callbacks from a replaced
+// scene are dropped.
 export function RoomView(props: Props) {
   const host = useRef<HTMLDivElement>(null), bubble = useRef<HTMLParagraphElement>(null);
   const scene = useRef<RoomScene | null>(null);
@@ -19,6 +22,7 @@ export function RoomView(props: Props) {
   latest.current = props;
   const [failed, setFailed] = useState(false), [ready, setReady] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const layout = layoutKey(props.world);
 
   const placeBubble = () => {
     const s = scene.current, el = bubble.current;
@@ -55,12 +59,12 @@ export function RoomView(props: Props) {
       observer?.disconnect();
       if (scene.current) { scene.current.destroy(); scene.current = null; app.destroy(true, { children: true }); }
     };
-  }, [attempt]);
+  }, [attempt, layout]);
 
   useEffect(() => {
-    const s = scene.current;
-    if (!s) { props.onSettled(props.world); return; }
-    s.present(props.world, props.animate, () => latest.current.onSettled(props.world));
+    const s = scene.current, world = props.world;
+    if (!s) { props.onSettled(world); return; }
+    s.present(world, props.animate, () => { if (scene.current === s) latest.current.onSettled(world); });
   }, [props.world]);
 
   useEffect(() => { scene.current?.setMood(props.mood); }, [props.mood]);

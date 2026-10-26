@@ -1,6 +1,6 @@
 # Verification record
 
-Implementation and verification history, October 23-25, 2026. Historical results below describe their dated builds; the review-fix checks are recorded separately.
+Implementation and verification history, October 23-26, 2026. **Current status: Alex fully accepted P3 on October 26.** See the acceptance record below for the exact artifact and retained evidence limits. Earlier open-gate statements describe their dated checkpoints.
 
 ## Environment
 
@@ -212,7 +212,7 @@ Findings fixed: saved replay previously animated the correct trace while showing
 
 - Post-candidate review follow-up (not in the installers above): replay stepping, completion and request-contract checks moved into tested helpers in src/storage/records.ts. Replay now advances only when its own current world is reported shown; the "Best" fact during replay uses the saved turn's model. `npm run check` (81 tests) and `npm run build` passed. Native and rendered replay were not rechecked after this change.
 
-Offline acceptance remains pending at Alex's explicit request. No network adapters or firewall settings were changed. A beginner was subsequently observed; the follow-up below records the results and remaining clarity check. [Session script](p3-observation.md). P3 is therefore not fully accepted and P4 has not started. The candidate's uninstall/data-retention check and clean-machine/first-time download observation remain separate from the in-place acceptance install. Low-end physical hardware, accessibility gaps and other operating systems above remain unverified.
+Offline acceptance remained pending at Alex's explicit request at that checkpoint. No network adapters or firewall settings were changed. A beginner was subsequently observed; the follow-up below records the results and remaining clarity check. [Session script](p3-observation.md). At that checkpoint P3 was not yet accepted and P4 had not started. The candidate's uninstall/data-retention check and clean-machine/first-time download observation remain separate from the in-place acceptance install. Low-end physical hardware, accessibility gaps and other operating systems above remain unverified.
 
 ## Beginner findings and shutdown follow-up, October 25
 
@@ -228,7 +228,72 @@ Shutdown audit found that Windows job assignment errors were ignored and the job
 - Final package: src-tauri/target/release/bundle/nsis/Tiny Robot_0.1.0_x64-setup.exe, 16,323,875 bytes, SHA-256 6f6ff6471f18039347071d42552150a0a8f2781b340a4816347442c0a60ec8dd. Loose executable: 10,855,424 bytes, SHA-256 f2931099641469f47f13521887a811ec2b78136f2557fdf29c0b2a46caf23108. Installed executable: 10,855,424 bytes, SHA-256 a944cc9c31ec7c1d76487887a8dc958bfb21b9df907dda11b860df0a4c354710. Installed by this exact installer with exit 0. Source fingerprints and local process/GPU snapshots are under output/p3-followup/.
 - Final loaded Vulkan snapshot: eight owned processes (game, model server and six WebView processes); the server used about 3.59 GB private process memory and 3.17 GB dedicated GPU memory. After normal close, the tracked process set and GPU-allocation set were empty, and its loopback listener was gone. Forced exit killed the model immediately; two WebView processes and lagging GPU counters remained in the immediate snapshot, with both tracked sets empty at the next snapshot about two seconds later. CPU startup/warm-up close was checked separately; no loading server or game process remained. The temporary missing-Vulkan setup used only the isolated test installation and was restored afterward. These are bounded lifecycle checks; they do not establish the absence of every possible long-session or graphics-driver leak.
 
-Windows releases a terminated process's allocations, while child processes need their own lifetime management: [process termination](https://learn.microsoft.com/en-us/windows/win32/procthread/terminating-a-process). The cleanup guarantee uses the documented [job-object kill-on-close behavior](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects). Downloaded weights and saved JSON intentionally remain on disk, and Windows can retain its [system file cache](https://learn.microsoft.com/en-us/windows/win32/fileio/file-caching). That cache is not an orphan inference process. No network settings, downloads or publication were introduced. P3's repeat clarity check, Alex's screen approval and the deferred offline acceptance remain open; P4 is not started.
+Windows releases a terminated process's allocations, while child processes need their own lifetime management: [process termination](https://learn.microsoft.com/en-us/windows/win32/procthread/terminating-a-process). The cleanup guarantee uses the documented [job-object kill-on-close behavior](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects). Downloaded weights and saved JSON intentionally remain on disk, and Windows can retain its [system file cache](https://learn.microsoft.com/en-us/windows/win32/fileio/file-caching). That cache is not an orphan inference process. No network settings, downloads or publication were introduced. At that checkpoint, P3's repeat clarity check, Alex's screen approval and the deferred offline acceptance were open; P4 had not started.
+
+## Single-line prompts and compact transcript, October 26
+
+Alex requested removal of the explanatory notes and a simpler interaction. The
+notes block is removed in all play states. Instructions and clarification replies
+use single-line inputs: Enter submits without inserting a newline. Handlers guard
+composition confirmation and held-key repeats. Accepted
+Run submissions clear the composer; zero-step failures restore the submitted text
+for editing without replacing an existing draft. No model prompt or contract changed.
+
+A bounded, scrollable "Your prompts" transcript uses the goal card's available
+space. It shows this attempt's submitted instructions and clarification answers,
+including the active turn. Reset/Play again starts a new displayed transcript;
+saved replay shows the selected attempt through that turn. The list supports
+keyboard focus/scrolling, and long text wraps within the card. This display is not
+added to model requests. Saved-record format and history retention are unchanged.
+
+- `npm run check`: strict TypeScript, 82 tests and portable-plan checks passed.
+  `npm run package:windows`: frontend, native release and NSIS packaging passed.
+  Native runtime/shutdown code and dependencies were unchanged in this pass.
+- Browser interaction with the real App/renderer and a labeled mocked host: plain
+  Enter submitted an instruction and a clarification answer; accepted text cleared;
+  each submitted turn appeared once in order; answers appeared under their prompt;
+  a recoverable failure restored its text; empty Enter did nothing; Play again
+  cleared the composer/history; replay displayed the saved attempt's transcript.
+- Native Vulkan check: Enter submitted a pickup, the composer cleared while its
+  prompt stayed visible, and a second Enter submitted delivery from the retained
+  room. Goal met in two turns, energy 33, score 800; both prompts fit beside the
+  goal. The removed notes were absent. The updated game was left open for Alex.
+- Updated private installer: 16,335,244 bytes, SHA-256
+  e585e462217d92ef408ea87d32175971c6215202d9acb7e8b16b962089ad4335.
+  Loose executable: 10,855,424 bytes, SHA-256
+  a7905167e5ee4322b941805d8a8ff49e0c2f0291876807356a6eae0b21a160c7.
+  Installed executable: 10,855,424 bytes, SHA-256
+  59ff37229570925f0d33ade33a9525673954f13fd74978d98dd11af917efee6f.
+  The exact installer was applied to the isolated test installation with exit 0.
+  Local artifacts and source fingerprints are under output/p3-prompts/.
+
+The earlier beginner results and shutdown measurements remain dated evidence.
+This interface has not had a new beginner observation or the deferred offline test.
+
+## P3 acceptance, October 26
+
+Alex explicitly stated **"P3 fully accepted"** after reviewing the latest native
+Enter-to-send interface and compact prompt transcript. P3 is complete and accepted
+for the private Windows lesson 1 prototype. This closes its founder/screen/clarity
+acceptance gates. P4 (lessons 2 and 3) is next; no P4 implementation occurred here.
+
+Acceptance is bound to the October 26 package recorded above:
+
+- Installer: 16,335,244 bytes; SHA-256
+  e585e462217d92ef408ea87d32175971c6215202d9acb7e8b16b962089ad4335.
+- Installed executable: 10,855,424 bytes; SHA-256
+  59ff37229570925f0d33ade33a9525673954f13fd74978d98dd11af917efee6f.
+- Source base: e84405b258bd552834d7b9d8c4adcaa79d0a5e29 plus the recorded
+  src/ui/App.tsx and src/ui/styles.css working-tree changes. All six source/artifact
+  fingerprints in output/p3-prompts/manifest.json were rechecked and matched before
+  recording acceptance. The manifest now includes the founder acceptance metadata.
+
+No new test was inferred from approval. The network-disabled check remains
+deferred and unverified; the revised UX has not had another beginner observation.
+Those evidence limits are retained under Alex's explicit P3 acceptance, rather than
+reported as test passes or outstanding P3 approval gates. P1 model/CPU performance
+work, other-platform qualification, final release checks, signing and public
+publication remain separate. This acceptance does not authorize public release.
 
 ## Platform access plan
 

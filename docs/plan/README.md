@@ -1,8 +1,8 @@
 # Tiny Robot: Complete Build Plan
 
-**Updated:** October 25, 2026
+**Updated:** October 26, 2026
 
-**State:** Private P3 lesson 1 build on Windows, with real local inference, saved-turn replay and an unsigned installer. P1 remains open; P2 visual proof passed Alex's review. Root README.md and docs/verification.md record implementation, measured results and remaining gaps; this package describes the full intended product.
+**State:** P3 fully accepted by Alex on October 26 for the private Windows lesson 1 build. P4 (lessons 2 and 3) is next. P1 remains open; P2 visual proof passed Alex's review. Root README.md and docs/verification.md record implementation, artifact identity, acceptance and remaining evidence limits; this package describes the full intended product.
 **Current home:** `tiny-robot/docs/plan/`  
 **Migration:** Complete folder and selected art reference copied from the website repository. This copy is now canonical.
 
@@ -40,7 +40,7 @@ No fixed project time, engineering-effort, agent/tool or founder-review budget c
 1. Complete: portable package migrated with selected image and verified internal links.
 2. Complete: standalone repository and P0 native checks; P2 visual proof accepted by Alex.
 3. Open: close P1's CPU latency and Light qualification gaps; arrange Linux desktop VM and macOS test access.
-4. P3 lesson 1 is built; the fresh Windows installer, real play, restart and replay were rechecked October 25. Offline acceptance remains pending at Alex's request. A beginner session exposed input/training clarity gaps, now addressed in the follow-up build. Repeat clarity acceptance and Alex's screen review remain before expansion to P4/P5. The repository's docs/p3-observation.md contains the session script.
+4. Complete: Alex fully accepted P3 on October 26, including the Enter-to-send composer, compact prompt transcript and removal of explanatory notes. This closes P3's founder/screen/clarity acceptance gates. Network-disabled testing remains deferred and unverified; no additional beginner session is claimed. P4 is next and has not started. The repository's docs/p3-observation.md contains the observation record.
 
 Build a finished narrow experience before adding more rooms or lessons. Keep exact model versions outside gameplay semantics. Do not build a creation-engine platform, multi-agent system, or generic plugin framework for this game.
 

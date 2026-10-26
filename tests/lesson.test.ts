@@ -4,7 +4,11 @@ import type { Attempt, AttemptEvent } from "../src/application/attempt.ts";
 import { turnScore } from "../src/application/score.ts";
 import { createFirstRoom, FIRST_LESSON, turnFeedback } from "../src/lessons/first-room.ts";
 import { buildRequest } from "../src/inference/request.ts";
+import type { Lesson } from "../src/lessons/lesson.ts";
+import { createStripRoom, markedStrip, STRIP, STRIP_LESSON } from "../src/lessons/marked-strip.ts";
 import { observe } from "../src/lessons/observation.ts";
+import { LESSONS } from "../src/lessons/registry.ts";
+import { cardLesson, FIRST_CARD, taskCard } from "../src/lessons/task-card.ts";
 
 const plan = (cube: string, steps = 4) => JSON.stringify({ kind: "plan", interpretation: `Deliver ${cube}.`, actions: [
   { kind: "move_to", targetId: cube, avoidZoneIds: [] }, { kind: "pick_up", objectId: cube },
@@ -77,5 +81,126 @@ describe("lesson 1 feedback", () => {
   it("keeps the player goal out of the model request", () => {
     const built = JSON.stringify(buildRequest({ observation: observe(createFirstRoom(), {}), instruction: FIRST_LESSON.suggestion, transcript: [] }));
     expect(built).not.toContain(FIRST_LESSON.goal);
+  });
+});
+
+const reply = (actions: readonly unknown[]) => JSON.stringify({ kind: "plan", interpretation: "Carry A.", actions });
+const pickUp = { kind: "pick_up", objectId: "cube-a" };
+const moveTo = (id: string, avoid: readonly string[] = []) => ({ kind: "move_to", targetId: id, avoidZoneIds: avoid });
+const placeOn = (id: string) => ({ kind: "place", destinationId: id });
+const judge = (lesson: Lesson, s: Attempt) => {
+  const e = lesson.evaluator.evaluate(s.world, s.facts);
+  return { e, f: lesson.feedback(s, e) };
+};
+
+describe("lesson 2: state constraints", () => {
+  const room = () => createAttempt(createStripRoom(), STRIP_LESSON.zoneDescriptions, "m1");
+  it("meets the goal when the delivery stays off the strip", () => {
+    const s = turn(room(), reply([pickUp, moveTo("dock-1", [STRIP]), placeOn("dock-1")]), 1);
+    const { e, f } = judge(markedStrip, s);
+    expect(e).toEqual({ delivered: true, route: "kept", asked: false, met: true });
+    expect(f?.result).toBe("Red cube A is on Dock 1 and the robot never entered the marked strip. Goal met.");
+    expect(f?.next).toBeNull();
+  });
+  it("reports a delivery across the strip as delivered with the constraint missed", () => {
+    const s = turn(room(), reply([pickUp, moveTo("dock-1"), placeOn("dock-1")]), 1);
+    const { e, f } = judge(markedStrip, s);
+    expect(e).toEqual({ delivered: true, route: "missed", asked: false, met: false });
+    expect(f?.result).toContain("Delivered; route constraint missed.");
+    expect(f?.next).toContain("Reset");
+    expect(f?.next).toContain("Did your instruction or clarification reply state the route restriction?");
+  });
+  it("fails the whole session after a crossing, even when a later turn avoids the strip", () => {
+    let s = turn(room(), reply([pickUp, moveTo("dock-1")]), 1);
+    expect(judge(markedStrip, s).f?.result).toBe("The robot entered the marked strip, so the goal can't be met in this session.");
+    s = turn(s, reply([moveTo("dock-1", [STRIP]), placeOn("dock-1")]), 2);
+    expect(judge(markedStrip, s).e).toEqual({ delivered: true, route: "missed", asked: false, met: false });
+    // Saved history is not the source: many later turns cannot erase the crossing.
+    for (let n = 3; n < 30; n++) s = turn(s, JSON.stringify({ kind: "cannot_complete", reason: "Done." }), n);
+    expect(judge(markedStrip, s).e.met).toBe(false);
+    expect(reduce(s, { type: "reset" }).facts.enteredZoneIds).toEqual([]);
+  });
+  it("does not fail a session stopped before a planned crossing", () => {
+    let s = reduce(room(), { type: "run", instruction: "Go", requestId: "r1" });
+    s = reduce(s, { type: "reply", ticket: s.pending!, raw: reply([pickUp, moveTo("dock-1"), placeOn("dock-1")]) });
+    s = apply(s, { type: "advance" }, { type: "advance" }, { type: "stop" });
+    expect(judge(markedStrip, s).e.route).toBe("kept");
+    expect(judge(markedStrip, s).f?.result).toBe("Stopped. Steps already taken stay in the room.");
+  });
+  it("notes when a goal was met without any plan listing the strip to avoid", () => {
+    // Authored: A starts beside a dock on the far side, so no route needs the strip.
+    const near = { ...createStripRoom(), robot: { x: 4, y: 1 }, cubes: [{ id: "cube-a", label: "Red cube A", cell: { x: 4, y: 2 } }] };
+    const s = turn(createAttempt(near, STRIP_LESSON.zoneDescriptions, "m1"), reply([pickUp, moveTo("dock-1"), placeOn("dock-1")]), 1);
+    expect(judge(markedStrip, s).f?.next).toBe("No plan this session listed the marked strip to avoid; its routes stayed clear anyway.");
+  });
+});
+
+describe("lesson 3: ask when information is missing", () => {
+  const room = (lesson: Lesson = taskCard) => createAttempt(lesson.info.create(), lesson.info.zoneDescriptions, "m1");
+  const deliverTo = (dock: string) => reply([moveTo("cube-a"), pickUp, moveTo(dock), placeOn(dock)]);
+  const askDock = JSON.stringify({ kind: "clarify", question: "Which dock should I use?", optionIds: ["dock-1", "dock-2"] });
+  it("scores a clarified delivery and states that a question was asked", () => {
+    let s = reduce(room(), { type: "run", instruction: "Take cube A to the dock I chose.", requestId: "r1" });
+    s = reduce(s, { type: "reply", ticket: s.pending!, raw: askDock });
+    s = reduce(s, { type: "answer", text: "Dock 2", requestId: "r2" });
+    s = reduce(s, { type: "reply", ticket: s.pending!, raw: deliverTo("dock-2") });
+    while (s.phase === "executing") s = reduce(s, { type: "advance" });
+    const { e, f } = judge(taskCard, s);
+    expect(e).toEqual({ delivered: true, route: null, asked: true, met: true });
+    expect(f?.result).toBe("Red cube A is on Dock 2, the dock on your task card. Goal met.");
+    expect(f?.next).toBe("The robot asked a question this session. Was your chosen destination in the instruction or reply?");
+  });
+  it("scores a matching delivery without a question, claiming no clarification", () => {
+    const s = turn(room(), deliverTo("dock-2"), 1);
+    const { e, f } = judge(taskCard, s);
+    expect(e).toEqual({ delivered: true, route: null, asked: false, met: true });
+    expect(turnScore(s.turns, 1)).toBe(1000);
+    expect(f?.next).toContain("The robot did not ask a question this session.");
+    expect(f?.next).toContain("Play again and leave the dock out");
+    expect(`${f?.result} ${f?.next}`).not.toMatch(/guess/i);
+  });
+  it("states the dock reached and the card's dock for a wrong delivery, without calling it a guess", () => {
+    const s = turn(room(), deliverTo("dock-1"), 1);
+    const { e, f } = judge(taskCard, s);
+    expect(e.met).toBe(false);
+    expect(f?.result).toBe("Red cube A is on Dock 1. Your task card chose Dock 2.");
+    expect(f?.next).toContain("Was your chosen destination in the instruction or reply?");
+    expect(`${f?.result} ${f?.next}`).not.toMatch(/guess/i);
+    // Recoverable: the next turn moves A from Dock 1 to Dock 2.
+    const fixed = turn(s, reply([pickUp, moveTo("dock-2"), placeOn("dock-2")]), 2);
+    expect(judge(taskCard, fixed).e.met).toBe(true);
+  });
+  it("keeps an unanswered question as observed question use", () => {
+    let s = reduce(room(), { type: "run", instruction: "Take cube A to the dock I chose.", requestId: "r1" });
+    s = reduce(s, { type: "reply", ticket: s.pending!, raw: askDock });
+    s = reduce(s, { type: "stop" });
+    const { e, f } = judge(taskCard, s);
+    expect(e).toEqual({ delivered: false, route: null, asked: true, met: false });
+    expect(f?.result).toBe("Stopped before the robot acted. Nothing in the room changed.");
+  });
+  it("reports honest inability as a reply, not an error", () => {
+    const s = turn(room(), JSON.stringify({ kind: "cannot_complete", reason: "There is no Dock 3." }), 1);
+    expect(judge(taskCard, s).f).toEqual({ result: "The robot replied that it cannot do this: “There is no Dock 3.”", problem: null,
+      next: "Nothing in the room changed. Try rewording, or Reset." });
+  });
+  it("evaluates against its own card", () => {
+    const alternate = cardLesson({ dockId: "dock-1", label: "Dock 1" });
+    const s = turn(room(alternate), deliverTo("dock-1"), 1);
+    expect(judge(alternate, s).e.met).toBe(true);
+    expect(judge(taskCard, s).e.met).toBe(false);
+    expect(FIRST_CARD).toEqual({ dockId: "dock-2", label: "Dock 2" });
+  });
+});
+
+describe("lesson registry", () => {
+  it("lists the three lessons with stable identities and keeps goals out of requests", () => {
+    expect(LESSONS.map(l => [l.info.id, l.info.version, l.info.number, l.evaluator.id])).toEqual([
+      ["first-room", 1, 1, "first-room-delivery"], ["marked-strip", 1, 2, "marked-strip-route"], ["task-card", 1, 3, "task-card-dock"]]);
+    for (const { info, evaluator } of LESSONS) {
+      const built = JSON.stringify(buildRequest({ observation: observe(info.create(), info.zoneDescriptions), instruction: info.suggestion, transcript: [] }));
+      expect(built).not.toContain(info.goal);
+      expect(built.toLowerCase()).not.toContain("task card");
+      if (evaluator.card) expect(built).not.toContain(JSON.stringify(evaluator.card));
+    }
   });
 });

@@ -1,6 +1,6 @@
 # Build Sequence
 
-> Current status, October 26: P0 native checks passed, P2 visual proof accepted, and Alex fully accepted the private Windows P3 lesson 1 build. P4 (lessons 2 and 3) is next; it has not started. P1 remains open. Network-disabled testing remains deferred/unverified and no additional beginner session is claimed; these evidence limits carry forward into qualification. Root README.md and docs/verification.md own actual results and artifact identity. Public release and cross-platform qualification remain separate.
+> Current status, October 26: P0 native checks passed, P2 visual proof accepted, and Alex fully accepted the private Windows P3 lesson 1 build. P4 (lessons 2 and 3) is built on Windows and awaits Alex's review. P1 remains open. Network-disabled testing remains deferred/unverified and no additional beginner session is claimed; these evidence limits carry forward into qualification. Root README.md and docs/verification.md own actual results and artifact identity. Public release and cross-platform qualification remain separate.
 
 
 ## Delivery strategy
@@ -28,7 +28,7 @@ P1 and P2 are independent work packages after P0, but parallel staffing or multi
 
 The [P4 implementation plan](P4.md) expands the lesson contracts into session-wide
 evaluation, save compatibility, lesson selection, rendering and verification work.
-It is a proposal only; P4 implementation has not started. Its estimate replaces
+It was implemented on October 26 and awaits review. Its estimate replaces
 the earlier 4-8-hour content estimate after inspecting the P3 integration gaps.
 
 ## Evidence checkpoints

@@ -3,11 +3,14 @@
 // never enter model requests.
 import type { Attempt } from "../src/application/attempt.ts";
 import { objectiveComplete } from "../src/lessons/first-room.ts";
+import type { Lesson } from "../src/lessons/lesson.ts";
 
 export type ReplyKind = "plan" | "clarify" | "cannot_complete" | "invalid" | "error" | "authored-clarify";
 export type Score = Readonly<{ pass: boolean | "review"; note: string }>;
 export type DevCase = Readonly<{
   id: string; instruction: string; answer: string; expectation: string;
+  // Starting lesson (lesson 1 when absent) and later turns in the same session.
+  lesson?: Lesson; followUps?: readonly string[];
   // Labeled evaluation input: an authored question fed through the reducer in
   // place of the first model reply. It tests use of an answer, not asking.
   authoredQuestion?: Readonly<{ question: string; optionIds: readonly string[] }>;

@@ -5,7 +5,7 @@ Read README.md for current implementation, docs/plan/README.md for the canonical
 ## Change rules
 - src/lessons/observation.ts is the only path from world state to model-visible data.
 - For prompt text changes in src/inference/request.ts, bump PROMPT_VERSION.
-- Update corresponding tests for simulation rules (tests/world.test.ts), inference (tests/inference.test.ts), attempt lifecycle (tests/attempt.test.ts), scoring (tests/lesson.test.ts), saved records (tests/records.test.ts), and renderer motion (tests/rendering.test.ts).
+- Update corresponding tests for simulation rules (tests/world.test.ts), inference (tests/inference.test.ts), attempt lifecycle (tests/attempt.test.ts), lesson evaluators, feedback and scoring (tests/lesson.test.ts), saved records (tests/records.test.ts), and renderer motion (tests/rendering.test.ts).
 
 ## Verification
 From the repository root, run npm run check and npm run build.

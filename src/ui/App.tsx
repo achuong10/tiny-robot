@@ -2,20 +2,22 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 import { createAttempt, pendingRequest, reduce } from "../application/attempt.ts";
 import type { Attempt } from "../application/attempt.ts";
 import { bestKey, turnScore } from "../application/score.ts";
-import type { World } from "../domain/world.ts";
-import { PROTOCOL_VERSION } from "../inference/contract.ts";
+import { sameCell } from "../domain/world.ts";
+import type { Cell, World } from "../domain/world.ts";
 import { host, isNative } from "../inference/host.ts";
 import type { CatalogModel, Generation, HostState, Progress as DownloadProgress, RuntimeInfo } from "../inference/host.ts";
 import { buildRequest, PROMPT_VERSION, RULES } from "../inference/request.ts";
-import { createFirstRoom, FIRST_LESSON, objectiveComplete, turnFeedback } from "../lessons/first-room.ts";
+import type { Card, Lesson } from "../lessons/lesson.ts";
 import { observe } from "../lessons/observation.ts";
+import { LESSONS, lessonById, savedLesson } from "../lessons/registry.ts";
 import type { Mood } from "../rendering/scene.ts";
-import { addTurn, emptyProgress, emptySessions, parseProgress, parseSessions, recordBest, replayAdvance, replayFinished as finishedReplay, replayFrames, replayWorld as replayShown, sameRequestContract } from "../storage/records.ts";
+import { addTurn, emptyProgress, emptySessions, evidenceTurn, parseProgress, parseSessions, recordBest, replayAdvance, replayFinished as finishedReplay, replayFrames, replayWorld as replayShown, sameRequestContract, supportedTurn } from "../storage/records.ts";
 import type { Progress, Replay, Sessions, TurnRecord } from "../storage/records.ts";
 import { RoomView } from "./RoomView.tsx";
 
-// P3 play screen: one lesson, one installed model, real local inference. The
-// simulator decides every move; the room animates committed steps.
+// Play screen: three lessons in one room, one installed model, real local
+// inference. The simulator decides every move; the room animates committed
+// steps; each lesson's private evaluator scores the session.
 
 const TONES = { red: ["#f25a52", "#dc3b36", "#b52b29"], blue: ["#5592f2", "#3070de", "#2457b5"] } as const;
 function CubeIcon({ tone, letter, size }: { tone: keyof typeof TONES; letter: string; size: number }) {
@@ -29,7 +31,7 @@ function CubeIcon({ tone, letter, size }: { tone: keyof typeof TONES; letter: st
     </g>
   </svg>;
 }
-function DockIcon({ size }: { size: number }) {
+function DockIcon({ size, number }: { size: number; number?: string | undefined }) {
   return <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true">
     <defs><pattern id="hazard" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
       <rect width="6" height="6" fill="#f2c230" /><rect width="3" height="6" fill="#262a2e" /></pattern></defs>
@@ -37,6 +39,15 @@ function DockIcon({ size }: { size: number }) {
     <rect x="9" y="9" width="22" height="22" rx="4" fill="#46525c" />
     <rect x="13.5" y="15" width="13" height="10" rx="3.5" fill="#d3d9de" />
     <rect x="16.5" y="18" width="2.5" height="4" rx="1.2" fill="#46525c" /><rect x="21" y="18" width="2.5" height="4" rx="1.2" fill="#46525c" />
+    {number && <><circle cx="33" cy="7" r="6.5" fill="#fffcf6" stroke="#cfc4b1" strokeWidth="1.2" />
+      <text x="33" y="7.4" textAnchor="middle" dominantBaseline="central" fontSize="9" fontWeight="700" fill="#203c32">{number}</text></>}
+  </svg>;
+}
+function StripIcon({ size }: { size: number }) {
+  return <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true">
+    <defs><pattern id="strip-paint" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="7" height="7" fill="#c3cfe1" /><rect width="3.2" height="7" fill="#46638f" /></pattern></defs>
+    <rect x="4" y="4" width="32" height="32" rx="5" fill="url(#strip-paint)" stroke="#46638f" strokeWidth="1.5" />
   </svg>;
 }
 const Icon = ({ d }: { d: string }) => <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d={d} fill="currentColor" /></svg>;
@@ -48,17 +59,42 @@ const gb = (bytes: number) => `${(bytes / 1e9).toFixed(2)} GB`;
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 const newId = () => crypto.randomUUID();
 const label = (w: World, id: string) => w.cubes.find(c => c.id === id)?.label ?? w.docks.find(d => d.id === id)?.label ?? id;
+const digits = (text: string) => text.replace(/\D+/g, "") || undefined;
 const where = (w: World, id: string): string => {
   const cube = w.cubes.find(c => c.id === id);
   return !cube ? "missing" : cube.cell ? `at (${cube.cell.x}, ${cube.cell.y})` : "carried by the robot";
 };
+const zoneName = (id: string) => id.replace(/-/g, " ");
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+const cellText = (c: Cell) => `(${c.x}, ${c.y})`;
 const busy = (s: Attempt) => s.phase === "generating" || s.phase === "clarifying" || s.phase === "executing";
+
+// Text summary of the room shown, for assistive technology: the actual cubes,
+// docks and marked cells of this world, plus the goal status.
+function roomSummary(w: World, title: string, status: string): string {
+  const held = w.cubes.find(c => c.id === w.held)?.label;
+  const parts = [`${title} room. Robot at ${cellText(w.robot)}${held ? `, carrying ${held}` : ""}.`];
+  for (const c of w.cubes) parts.push(`${c.label} ${where(w, c.id)}.`);
+  for (const d of w.docks) {
+    const on = w.cubes.find(c => c.cell !== null && sameCell(c.cell, d.cell));
+    parts.push(`${d.label} at ${cellText(d.cell)}${on ? `, holding ${on.label}` : ""}.`);
+  }
+  for (const id of Object.keys(w.zones).sort())
+    parts.push(`${capital(zoneName(id))} on floor cells ${(w.zones[id] ?? []).map(cellText).join(", ")}; the robot can drive across it.`);
+  parts.push(`Energy ${w.energy}.`, status);
+  return parts.join(" ");
+}
+
+// What a saved turn says about its own result, never reinterpreted by the live lesson.
+const savedResult = (t: TurnRecord): string => t.met ? "Goal met."
+  : t.version === 2 && t.result.delivered && t.result.route === "missed" ? "Delivered; route constraint missed." : "Goal not met.";
 
 type Setup = "checking" | "browser" | "choose" | "downloading" | "loading" | "warming" | "ready";
 
 export function App() {
-  const initial = useMemo(createFirstRoom, []);
-  const [s, dispatch] = useReducer(reduce, null, () => createAttempt(initial, {}, null));
+  const [lessonId, setLessonId] = useState(LESSONS[0]?.info.id ?? "first-room");
+  const lesson = lessonById(lessonId);
+  const [s, dispatch] = useReducer(reduce, null, () => createAttempt(lesson.info.create(), lesson.info.zoneDescriptions, null));
   const [hostState, setHostState] = useState<HostState | null>(null);
   const [setup, setSetup] = useState<Setup>(isNative() ? "checking" : "browser");
   const [runtime, setRuntime] = useState<RuntimeInfo | null>(null);
@@ -66,7 +102,7 @@ export function App() {
   const [setupError, setSetupError] = useState<string | null>(null);
   const [instruction, setInstruction] = useState("");
   const [answer, setAnswer] = useState("");
-  const [settled, setSettled] = useState<World>(initial);
+  const [settled, setSettled] = useState<World>(s.world);
   const [stopSignal, setStopSignal] = useState(0);
   const [reduced, setReduced] = useState(() => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
   const [sessions, setSessions] = useState<Sessions>(emptySessions);
@@ -80,6 +116,10 @@ export function App() {
   const instructionBox = useRef<HTMLInputElement>(null), answerBox = useRef<HTMLInputElement>(null), primary = useRef<HTMLButtonElement>(null);
   const replayBack = useRef<HTMLButtonElement>(null);
   const historyList = useRef<HTMLOListElement>(null);
+  // Warm-up primes the current lesson's room, read through a ref so that
+  // choosing a lesson never re-runs model startup.
+  const warmup = useRef({ world: s.initial, zones: s.zoneDescriptions, instruction: lesson.info.suggestion });
+  warmup.current = { world: s.initial, zones: s.zoneDescriptions, instruction: lesson.info.suggestion };
 
   const model: CatalogModel | undefined = hostState?.catalog[0];
 
@@ -91,11 +131,12 @@ export function App() {
       const info = await host.load(id);
       setRuntime(info); setSetup("warming");
       // Prime the runtime's prompt cache with the fixed rules and the room so the first turn is not the slowest.
-      const warm = buildRequest({ observation: observe(initial, {}), instruction: FIRST_LESSON.suggestion, transcript: [] });
+      const w = warmup.current;
+      const warm = buildRequest({ observation: observe(w.world, w.zones), instruction: w.instruction, transcript: [] });
       if (warm.ok) await host.generate(info.sessionId, warm.request, 1).catch(() => null);
       setSetup("ready");
     } catch (e) { setRuntime(null); setSetupError((e as Error).message); setSetup("choose"); }
-  }, [initial]);
+  }, []);
   useEffect(() => {
     if (!isNative()) return;
     let cancelled = false;
@@ -116,7 +157,7 @@ export function App() {
   }, [refresh, loadModel]);
   useEffect(() => { if (!isNative()) return; const off = host.onProgress(setDownload); return () => { void off.then(f => f()); }; }, []);
 
-  // P3 reloads the same catalog model. A runtime restart must preserve the
+  // The same catalog model may be reloaded. A runtime restart must preserve the
   // scored lesson; an actual model switch uses the reducer's separate model event.
   useEffect(() => { dispatch({ type: "runtime", modelSessionId: runtime?.sessionId ?? null }); }, [runtime?.sessionId]);
 
@@ -156,36 +197,34 @@ export function App() {
     if (s.phase === "executing" && w === s.world) dispatch({ type: "advance" });
   };
 
-  const met = s.outcome !== null && objectiveComplete(s.world);
+  const evaluation = lesson.evaluator.evaluate(s.world, s.facts);
+  const met = s.outcome !== null && evaluation.met;
   const score = met ? turnScore(s.turns, model?.multiplier ?? 1) : null;
   const shown = settled === s.world;
-  const feedback = s.outcome !== null && shown ? turnFeedback(s) : null;
+  const feedback = s.outcome !== null && shown ? lesson.feedback(s, evaluation) : null;
 
-  // Save each finished turn once, after it has been shown.
+  // Save each finished turn once, after it has been shown, with the session
+  // evidence before and after it.
   useEffect(() => {
     const completedRuntime = turnRuntime.current;
     if (s.outcome === null || !shown || saved.current === s.attemptId || s.attemptId === 0 || !completedRuntime || !model || !hostState) return;
     saved.current = s.attemptId;
     const at = new Date().toISOString();
-    const record: TurnRecord = {
-      version: 1, id: newId(), sessionId: lessonSession.current, lessonId: FIRST_LESSON.id, lessonVersion: FIRST_LESSON.version, turn: s.turns, at,
+    const record = evidenceTurn({ ...s, outcome: s.outcome }, lesson, { id: newId(), sessionId: lessonSession.current, at, score,
       model: { id: model.id, name: model.name, sha256: model.sha256, backend: completedRuntime.backend, runtimeBuild: hostState.runtimeBuild, multiplier: model.multiplier },
-      protocol: PROTOCOL_VERSION, promptVersion: PROMPT_VERSION, instruction: s.instruction, transcript: s.transcript,
-      reply: s.plan?.reply ?? null, outcome: s.outcome, startWorld: s.turnStart, frames: s.plan?.frames.slice(0, s.cursor) ?? [],
-      met, score, timings: timings.current.map(g => ({ ms: g.ms, firstTokenMs: g.firstTokenMs, completionTokens: g.completionTokens })),
-    };
+      timings: timings.current.map(g => ({ ms: g.ms, firstTokenMs: g.firstTokenMs, completionTokens: g.completionTokens })) });
     timings.current = [];
     const nextSessions = addTurn(sessions, record);
     setSessions(nextSessions);
     void host.writeStore("sessions", JSON.stringify(nextSessions)).catch(e => setNotice(`Could not save this turn: ${(e as Error).message}`));
     if (score !== null) {
-      const nextProgress = recordBest(progress, bestKey(FIRST_LESSON.id, model.id), score, s.turns, at);
+      const nextProgress = recordBest(progress, bestKey(lesson.info.id, model.id), score, s.turns, at);
       if (nextProgress !== progress) {
         setProgress(nextProgress);
         void host.writeStore("progress", JSON.stringify(nextProgress)).catch(e => setNotice(`Could not save the score: ${(e as Error).message}`));
       }
     }
-  }, [s, shown, runtime, model, hostState, met, score, sessions, progress]);
+  }, [s, shown, runtime, model, hostState, score, sessions, progress, lesson]);
 
   // Focus follows the task: the reply box for a question, the instruction box after a turn.
   useEffect(() => { if (s.phase === "clarifying") answerBox.current?.focus(); }, [s.phase]);
@@ -221,6 +260,16 @@ export function App() {
     dispatch({ type: "reset" }); setReplay(null); lessonSession.current = newId(); timings.current = [];
     setTimeout(() => instructionBox.current?.focus(), 0);
   };
+  // Another lesson starts its own room and session; the loaded model and
+  // saved records stay. Not while the robot is busy or a replay is shown.
+  const pickerLocked = busy(s) || replay !== null;
+  const selectLesson = (next: Lesson) => {
+    if (next.info.id === lessonId || pickerLocked) return;
+    dispatch({ type: "select", initial: next.info.create(), zoneDescriptions: next.info.zoneDescriptions });
+    setLessonId(next.info.id); lessonSession.current = newId(); timings.current = [];
+    setInstruction(""); setAnswer("");
+    setTimeout(() => (instructionBox.current ?? primary.current)?.focus(), 0);
+  };
   const startReplay = (record: TurnRecord) => {
     const frames = replayFrames(record);
     if (!frames || busy(s)) return;
@@ -235,39 +284,61 @@ export function App() {
   const replayWorld = replay ? replayShown(replay) : null;
   const roomWorld = replayWorld ?? s.world;
   const replayFinished = replay !== null && finishedReplay(replay, settled);
+  // A replay shows its own record's lesson, goal, card and results.
+  const replayLesson = replay ? savedLesson(replay.record.lessonId, replay.record.lessonVersion) : undefined;
+  const view: Readonly<{ id: string; number: number | null; title: string; goal: string | null; card: Card | null; energy: number | null }> = replay
+    ? { id: replay.record.lessonId, number: replayLesson?.number ?? null, title: replayLesson?.title ?? `Saved lesson “${replay.record.lessonId}”`,
+      goal: replay.record.version === 2 ? replay.record.goal : replayLesson?.goal ?? null,
+      card: replay.record.version === 2 ? replay.record.card : null, energy: replayLesson?.create().energy ?? null }
+    : { id: lesson.info.id, number: lesson.info.number, title: lesson.info.title, goal: lesson.info.goal, card: lesson.evaluator.card, energy: s.initial.energy };
+  const lessonName = view.number === null ? view.title : `Lesson ${view.number}`;
+  const zoneIds = Object.keys(roomWorld.zones).sort();
+  const route = replay ? replay.record.version === 2 ? replay.record.result.route : null : evaluation.route;
   const detailReply = replay ? replay.record.reply : s.plan?.reply;
   const detailTranscript = replay ? replay.record.transcript : s.transcript;
+  const detailUnanswered = replay ? replay.record.version === 2 ? replay.record.unanswered : null : s.phase === "stopped" ? s.unanswered : null;
   const detailWorld = replay ? replay.record.startWorld : s.turnStart;
+  const detailZones = replay ? replayLesson?.zoneDescriptions : s.zoneDescriptions;
   const detailPrompt = replay ? replay.record.promptVersion : PROMPT_VERSION;
-  const requestAvailable = !replay || sameRequestContract(replay.record);
+  const requestAvailable = !replay || (sameRequestContract(replay.record) && detailZones !== undefined);
   const mood: Mood = replay ? "idle" : s.phase === "generating" ? "waiting" : s.phase === "clarifying" ? "questioning"
     : met && shown ? "success" : feedback && (s.outcome?.kind === "invalid_reply" || s.outcome?.kind === "runtime_error" || (s.outcome?.kind === "executed" && s.outcome.error)) ? "blocked" : "idle";
-  const held = roomWorld.cubes.find(c => c.id === roomWorld.held)?.label;
-  const summary = `Lesson 1 room. Robot at (${roomWorld.robot.x}, ${roomWorld.robot.y})${held ? `, carrying ${held}` : ""}. ` +
-    `Red cube A ${where(roomWorld, "cube-a")}. Blue cube B ${where(roomWorld, "cube-b")}. Dock 1 at (4, 4). Energy ${roomWorld.energy}.`;
+  const summary = roomSummary(roomWorld, lessonName, replay ? `Replay of a saved turn. ${savedResult(replay.record)}`
+    : met ? "Goal met." : route === "missed" ? "Route constraint missed." : "Goal not met yet.");
   // Replay shows the best score of the model that played the saved turn.
   const bestModel = replay ? replay.record.model.id : model?.id;
-  const best = bestModel ? progress.best[bestKey(FIRST_LESSON.id, bestModel)] : undefined;
+  const best = bestModel ? progress.best[bestKey(view.id, bestModel)] : undefined;
   const status = replay ? replayFinished
-    ? `Replay finished. ${replay.record.met ? "Goal met." : "Goal not met."}`
+    ? `Replay finished. ${savedResult(replay.record)}`
     : `Replaying turn ${replay.record.turn} from ${new Date(replay.record.at).toLocaleString()}.`
     : !live ? "Load a model to start." : s.phase === "generating" ? "The robot is reading your instruction…"
     : s.phase === "clarifying" ? "The robot asked a question." : s.phase === "executing" ? "The robot is carrying out its plan."
+    // The last committed step is still animating; its result follows.
+    : s.outcome !== null && !shown ? "The robot is carrying out its plan."
     : feedback ? feedback.result : s.turns === 0 ? "Write an instruction for the robot." : "Your next instruction continues from here.";
-  const detailInstruction = replay ? replay.record.instruction : s.instruction || instruction || FIRST_LESSON.suggestion;
-  const request = useMemo(() => buildRequest({ observation: observe(detailWorld, {}), instruction: detailInstruction, transcript: detailTranscript }),
-    [detailWorld, detailInstruction, detailTranscript]);
+  const detailInstruction = replay ? replay.record.instruction : s.instruction || instruction || lesson.info.suggestion;
+  const request = useMemo(() => buildRequest({ observation: observe(detailWorld, detailZones ?? {}), instruction: detailInstruction, transcript: detailTranscript }),
+    [detailWorld, detailZones, detailInstruction, detailTranscript]);
   const historySession = replay ? replay.record.sessionId : lessonSession.current;
   const historyTurn = replay ? replay.record.turn : s.turns;
   const prompts = sessions.turns.filter(t => t.sessionId === historySession && t.turn < historyTurn)
     .sort((a, b) => a.turn - b.turn);
   const activePrompt = replay ? replay.record : s.turns > 0
     ? { turn: s.turns, instruction: s.instruction, transcript: s.transcript } : null;
+  const pickerNote = replay ? "Leave the replay to change lessons." : busy(s) ? "Stop the robot to change lessons."
+    : "Changing lessons starts a fresh room.";
 
   return <div className="app">
     <header className="topbar">
       <span className="brand">Tiny Robot</span>
-      <span className="lesson">0{FIRST_LESSON.number} / {FIRST_LESSON.title}</span>
+      <div className="lessons">
+        <div className="speed lesson-picker" role="group" aria-label="Lesson" aria-describedby="lesson-note">
+          {LESSONS.map(l => <button key={l.info.id} className="segment" aria-pressed={l.info.id === lessonId} disabled={pickerLocked}
+            aria-label={`Lesson ${l.info.number}: ${l.info.title}`} title={l.info.title} onClick={() => selectLesson(l)}>{l.info.number}</button>)}
+        </div>
+        <span className="lesson-title"><span className="lesson">{replay ? "Replay · " : ""}{view.number === null ? "" : `0${view.number} / `}{view.title}</span>
+          <span id="lesson-note" className="lesson-note">{pickerNote}</span></span>
+      </div>
       <span className="badge">{replay ? `Replay · ${replay.record.model.name}` : runtime && model ? `${model.name} · ${runtime.backend === "vulkan" ? "Graphics card" : "Processor"} · ×${model.multiplier.toFixed(1)}` : "No model loaded"}</span>
     </header>
     {notice && <p className="notice" role="status">{notice} <button className="link" onClick={() => setNotice(null)}>Dismiss</button></p>}
@@ -280,9 +351,16 @@ export function App() {
       <aside className="goal-card" aria-labelledby="goal-title">
         <h2 id="goal-title">Goal</h2>
         <div className="goal-visual" aria-hidden="true">
-          <CubeIcon tone="red" letter="A" size={64} /><span className="arrow">→</span><DockIcon size={60} />
+          <CubeIcon tone="red" letter="A" size={64} /><span className="arrow">→</span>
+          {view.card ? <span className="task-card"><span>Task card</span><DockIcon size={48} number={digits(view.card.label)} /></span>
+            : <DockIcon size={60} number={roomWorld.docks.length > 1 ? undefined : digits(roomWorld.docks[0]?.label ?? "")} />}
         </div>
-        <p className="goal-text">{FIRST_LESSON.goal.replace(/ (\d)/g, " $1")}</p>
+        <p className="goal-text">{view.goal === null ? "This build does not have this saved lesson's goal." : view.goal.replace(/ (\d)/g, " $1")}</p>
+        {view.card && <p className="card-note">Your task card: <strong>{view.card.label}</strong>. It is never sent to the robot.</p>}
+        {zoneIds.length > 0 && <div className="legend">
+          <StripIcon size={30} />
+          <p><strong>{capital(zoneName(zoneIds[0] ?? ""))}</strong>: painted floor. The robot can drive across it; walls block, markings do not.</p>
+        </div>}
         <div className={!feedback ? "status" : met ? "status met" : s.outcome?.kind === "stopped" ? "status stopped" : "status unmet"}>
           <p role="status">{status}</p>
           {!replay && feedback?.problem && <p className="detail">{feedback.problem}</p>}
@@ -290,9 +368,13 @@ export function App() {
           {!replay && score !== null && shown && <p className="score">Score <strong>{score}</strong> · {s.turns} {s.turns === 1 ? "turn" : "turns"}</p>}
           {replayFinished && replay.record.score !== null && <p className="score">Saved score <strong>{replay.record.score}</strong></p>}
         </div>
+        {route !== null && <p className={route === "missed" ? "route missed" : "route"}>
+          {replay ? route === "missed" ? "After this turn: marked strip entered; route constraint missed." : "After this turn: marked strip not entered."
+            : route === "missed" ? "Marked strip entered this session. Route constraint missed." : "Marked strip not entered this session."}
+        </p>}
         <dl className="facts">
           <div><dt>Turn</dt><dd>{replay ? replay.record.turn : s.turns}</dd></div>
-          <div><dt>Energy</dt><dd>{roomWorld.energy} / 40</dd></div>
+          <div><dt>Energy</dt><dd>{roomWorld.energy}{view.energy === null ? "" : ` / ${view.energy}`}</dd></div>
           <div><dt>Best</dt><dd>{best ? best.score : "–"}</dd></div>
         </dl>
         {activePrompt && <section className="prompt-history" aria-label="Your prompts">
@@ -310,7 +392,7 @@ export function App() {
       <section className="command" aria-label="Instruction and controls">
         {replay ? <>
           <div className="prompt-row">
-            <label className="field"><span className="label">Saved instruction · turn {replay.record.turn}</span>
+            <label className="field"><span className="label">Saved instruction · {lessonName} · turn {replay.record.turn}</span>
               <input type="text" readOnly value={replay.record.instruction} />
             </label>
             <button ref={replayBack} className="secondary" onClick={leaveReplay}>Back to the live room</button>
@@ -335,13 +417,14 @@ export function App() {
           {s.question.optionIds.length > 0 && <div className="chips" role="group" aria-label="Reply with an option">
             {s.question.optionIds.map(id => <button key={id} className="chip" onClick={() => sendAnswer(label(s.turnStart, id))}>
               {id.startsWith("cube-") && <CubeIcon tone={id === "cube-a" ? "red" : "blue"} letter={id.slice(-1).toUpperCase()} size={28} />}
+              {id.startsWith("dock-") && <DockIcon size={28} number={digits(label(s.turnStart, id))} />}
               {label(s.turnStart, id)}</button>)}
           </div>}
         </> : <>
           <div className="prompt-row">
             <label className="field">
               <span className="label">{met ? "Last instruction" : "Your instruction"}</span>
-              <input type="text" ref={instructionBox} value={met ? s.instruction : instruction} maxLength={1000} placeholder={`For example: “${FIRST_LESSON.suggestion}”`}
+              <input type="text" ref={instructionBox} value={met ? s.instruction : instruction} maxLength={1000} placeholder={`For example: “${lesson.info.suggestion}”`}
                 enterKeyHint="send" disabled={busy(s) || met} onChange={e => setInstruction(e.target.value)}
                 onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); if (!e.repeat) run(); } }} />
             </label>
@@ -362,23 +445,33 @@ export function App() {
       <div><h2>The robot’s reply</h2>
         {detailReply?.kind === "plan" ? <>
           <p>“{detailReply.interpretation}”</p>
-          <ol>{detailReply.actions.map((a, i) => <li key={i}><code>{a.kind}</code> {label(detailWorld, "targetId" in a ? a.targetId : "objectId" in a ? a.objectId : a.destinationId)}</li>)}</ol>
+          <ol>{detailReply.actions.map((a, i) => <li key={i}><code>{a.kind}</code> {label(detailWorld, "targetId" in a ? a.targetId : "objectId" in a ? a.objectId : a.destinationId)}
+            {a.kind === "move_to" && a.avoidZoneIds.length > 0 ? `, avoiding ${a.avoidZoneIds.map(zoneName).join(", ")}` : ""}</li>)}</ol>
         </> : <p>{(replay ? replay.record.outcome : s.outcome)?.kind === "cannot_complete" ? "It replied that it cannot do this." : "No plan this turn yet."}</p>}
-        {detailTranscript.length > 0 && <><h2>Questions this turn</h2><ul>{detailTranscript.map((x, i) => <li key={i}>Robot: “{x.question}” You: “{x.answer}”</li>)}</ul></>}
+        {(detailTranscript.length > 0 || detailUnanswered) && <><h2>Questions this turn</h2><ul>
+          {detailTranscript.map((x, i) => <li key={i}>Robot: “{x.question}” You: “{x.answer}”</li>)}
+          {detailUnanswered && <li>Robot: “{detailUnanswered.question}” Not answered: the turn was stopped.</li>}
+        </ul></>}
       </div>
       <div><h2>What the robot receives</h2>
-        <p>{replay ? "Saved turn: " : ""}Fixed rules (prompt {detailPrompt}), the room below and your words. The goal card is never sent.</p>
+        <p>{replay ? "Saved turn: " : ""}Fixed rules (prompt {detailPrompt}), the room below and your words. {view.card ? "The goal and task card are never sent." : "The goal card is never sent."}</p>
         {requestAvailable ? <>
           <details><summary>Room state</summary><pre>{request.ok ? request.request.messages[1]?.content : request.error}</pre></details>
           <details><summary>Rules</summary><pre>{RULES}</pre></details>
-        </> : <p>This saved turn used a different prompt or protocol. Its original request cannot be reconstructed by this build.</p>}
+        </> : <p>{detailZones === undefined ? "This saved turn is from a lesson version this build does not have. Its original request cannot be reconstructed."
+          : "This saved turn used a different prompt or protocol. Its original request cannot be reconstructed by this build."}</p>}
       </div>
       <div><h2>Saved turns</h2>
         {sessions.turns.length === 0 ? <p>Finished turns are saved on this computer and can be replayed without the model.</p>
-          : <ul className="turns">{sessions.turns.slice(0, 8).map(t => <li key={t.id}>
-            <span>Turn {t.turn}: “{t.instruction.slice(0, 60)}”{t.met ? ` · goal met, ${t.score}` : ""}</span>
-            <button className="link" disabled={busy(s) || replayFrames(t) === null} onClick={() => startReplay(t)}>Replay</button>
-          </li>)}</ul>}
+          : <ul className="turns">{sessions.turns.slice(0, 8).map(t => {
+            const info = savedLesson(t.lessonId, t.lessonVersion);
+            return <li key={t.id}>
+              <span>{info ? `Lesson ${info.number}` : "Unknown lesson"} · turn {t.turn}: “{t.instruction.slice(0, 60)}”{t.met ? ` · goal met, ${t.score}`
+                : t.version === 2 && t.result.route === "missed" && t.result.delivered ? " · route constraint missed" : ""}
+                {supportedTurn(t) ? "" : " · limited details in this build"}</span>
+              <button className="link" disabled={busy(s) || replayFrames(t) === null} onClick={() => startReplay(t)}>Replay</button>
+            </li>;
+          })}</ul>}
         <label className="toggle"><input type="checkbox" checked={reduced} onChange={e => setReduced(e.target.checked)} />Reduce motion</label>
         {model && <p className="fine">{model.name} · {model.license} · {model.source}. Runtime llama.cpp {hostState?.runtimeBuild}.
           {runtime?.fallbackReason ? ` Using the processor because the graphics card runtime failed: ${runtime.fallbackReason}` : ""}</p>}

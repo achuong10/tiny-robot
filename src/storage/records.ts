@@ -7,6 +7,8 @@ import { LIMITS, parseReply, PROTOCOL_VERSION } from "../inference/contract.ts";
 import type { Reply } from "../inference/contract.ts";
 import { PROMPT_VERSION } from "../inference/request.ts";
 import type { Exchange } from "../inference/request.ts";
+import { validSettings } from "../inference/settings.ts";
+import type { GenerationSettings } from "../inference/settings.ts";
 import type { Card, Lesson } from "../lessons/lesson.ts";
 import { observe } from "../lessons/observation.ts";
 import { knownEvaluator, LESSONS, savedEvaluator } from "../lessons/registry.ts";
@@ -18,8 +20,10 @@ import { knownEvaluator, LESSONS, savedEvaluator } from "../lessons/registry.ts"
 // session facts before and after the turn, and any accepted question left
 // unanswered. Sessions version 2 holds turns of either version; scores keep
 // their version 1 format and lessonId/modelId keys.
+// Version 3 records exact generation settings and how many exchanges were
+// supplied for a comparison, distinct from questions actually asked in that run.
 
-export const TURN_VERSION = 2;
+export const TURN_VERSION = 3;
 export const SESSIONS_VERSION = 2;
 export const PROGRESS_VERSION = 1;
 export const KEEP_TURNS = 20;
@@ -35,7 +39,7 @@ type TurnBase = Readonly<{
 export type LegacyTurn = TurnBase & Readonly<{ version: 1 }>;
 export type TurnResult = Readonly<{ delivered: boolean; route: "kept" | "missed" | null; asked: boolean }>;
 export type EvidenceTurn = TurnBase & Readonly<{
-  version: 2; goal: string; card: Card | null; evaluator: Readonly<{ id: string; version: number }>;
+  version: 2 | 3; settings?: GenerationSettings; suppliedExchanges?: number; goal: string; card: Card | null; evaluator: Readonly<{ id: string; version: number }>;
   factsBefore: SessionFacts; factsAfter: SessionFacts;
   unanswered: Readonly<{ question: string; optionIds: readonly string[] }> | null; result: TurnResult;
 }>;
@@ -134,7 +138,9 @@ function evidence(v: TurnBase & Record<string, unknown>): boolean {
   // Only a turn stopped while the robot waited for a reply leaves a question unanswered.
   if (q !== null && (v.outcome.kind !== "stopped" || v.outcome.by !== "player" || v.reply !== null)) return false;
   if (!validTrace(v)) return false;
-  const asked = v.transcript.length > 0 || q !== null;
+  const supplied = v.version === 3 ? v.suppliedExchanges : 0;
+  if (!integer(supplied) || supplied > v.transcript.length) return false;
+  const asked = v.transcript.length > supplied || q !== null;
   if (!sameFacts(turnFacts(v.factsBefore, v.startWorld, v.frames, v.reply, asked), v.factsAfter) || r.asked !== v.factsAfter.asked) return false;
   // A lesson this build knows is judged only by its own evaluator.
   const lesson = LESSONS.find(l => l.info.id === v.lessonId && l.info.version === v.lessonVersion);
@@ -148,7 +154,7 @@ function evidence(v: TurnBase & Record<string, unknown>): boolean {
 function turn(v: unknown): v is TurnRecord {
   if (!base(v)) return false;
   if (v.version === 1) return true;
-  return v.version === TURN_VERSION && evidence(v);
+  return (v.version === 2 || (v.version === TURN_VERSION && validSettings(v.settings))) && evidence(v);
 }
 
 // Whether this build can explain a saved turn with its own lesson and evaluator.
@@ -190,11 +196,11 @@ export function parseProgress(json: string | null): Readonly<{ value: Progress; 
 
 // The record of a finished live turn: only committed frames, with the
 // lesson's goal, card, evaluator and the session evidence around the turn.
-export type TurnContext = Readonly<{ id: string; sessionId: string; at: string; model: TurnBase["model"]; score: number | null; timings: TurnBase["timings"] }>;
+export type TurnContext = Readonly<{ id: string; sessionId: string; at: string; model: TurnBase["model"]; score: number | null; timings: TurnBase["timings"]; settings?: GenerationSettings; suppliedExchanges?: number }>;
 export function evidenceTurn(s: Attempt & Readonly<{ outcome: Outcome }>, lesson: Lesson, c: TurnContext): EvidenceTurn {
   const { info, evaluator } = lesson, e = evaluator.evaluate(s.world, s.facts);
   return {
-    version: 2, id: c.id, sessionId: c.sessionId, lessonId: info.id, lessonVersion: info.version, turn: s.turns, at: c.at, model: c.model,
+    version: c.settings ? 3 : 2, ...(c.settings ? { settings: c.settings, suppliedExchanges: c.suppliedExchanges ?? 0 } : {}), id: c.id, sessionId: c.sessionId, lessonId: info.id, lessonVersion: info.version, turn: s.turns, at: c.at, model: c.model,
     protocol: PROTOCOL_VERSION, promptVersion: PROMPT_VERSION, instruction: s.instruction, transcript: s.transcript,
     reply: s.plan?.reply ?? null, outcome: s.outcome, startWorld: s.turnStart, frames: s.plan?.frames.slice(0, s.cursor) ?? [],
     met: e.met, score: e.met ? c.score : null, timings: c.timings,
@@ -230,5 +236,9 @@ export const replayWorld = (r: Replay): World => r.index === 0 ? r.record.startW
 export const replayAdvance = (r: Replay, shown: World): Replay =>
   shown === replayWorld(r) && r.index < r.frames.length ? { ...r, index: r.index + 1 } : r;
 export const replayFinished = (r: Replay, shown: World): boolean => r.index === r.frames.length && shown === replayWorld(r);
+// Starting/resuming from an already settled frame needs an explicit advance:
+// the renderer will not emit another settle event for an unchanged world.
+export const playReplay = (r: Replay, shown: World): Replay => r.index === r.frames.length
+  ? { ...r, index: 0 } : replayAdvance(r, shown);
 // The saved request can be rebuilt only under the prompt and protocol it used.
 export const sameRequestContract = (t: TurnRecord): boolean => t.promptVersion === PROMPT_VERSION && t.protocol === PROTOCOL_VERSION;

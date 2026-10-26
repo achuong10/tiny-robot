@@ -49,6 +49,11 @@ A CPU path is required for the Light claim. Evaluate one accelerated backend onl
 
 ## Player model setup
 
+The private P5 prototype exposes E4B and a clearly labeled Qwen3 4B comparison
+candidate. Its development observations do not establish release qualification or
+Light hardware support. The release-catalog requirements below still apply before
+calling the finished product qualified.
+
 1. Inspect available OS/architecture and best-effort memory/disk information locally. Label incomplete detection. Offer manual choice and tested examples.
 2. Show only release-qualified entries. Each card shows model name, tier, exact download size, required available disk, supported/tested configurations, observed response-time context and license link.
 3. On explicit Download, check disk headroom, fetch from the catalog's fixed permitted origin and redirects, write to a temporary app-owned file and display received bytes.

@@ -1,10 +1,20 @@
 # Tiny Robot
 
-A local desktop game about giving a robot clear instructions. This repository contains the complete migrated product plan and a **private P4 build of all three lessons**, not the finished game. P3 (lesson 1) is accepted; P4 awaits Alex's review.
+A local desktop game about giving a robot clear instructions. This repository contains the complete migrated product plan and a **private P5 candidate with all three lessons, model management and comparison**, not the finished game. P3 (lesson 1) is accepted; P4 and P5 await Alex's review. Model release qualification remains open.
 
 The app uses React, strict TypeScript, PixiJS and Tauri. The desktop app plays three lessons in one room, chosen with the lesson picker: 1 "Be specific", 2 "State constraints" (deliver without entering a marked strip) and 3 "Ask when information is missing" (deliver to the dock on a private task card). It uses a real local model: on the player's explicit Download it fetches Gemma 4 E4B (5.15 GB, pinned URL, length and SHA-256 checked), starts the bundled llama.cpp server (Vulkan first, processor fallback), and runs turns. Each Run is one turn; the robot may ask a clarifying question; the room keeps partial progress until Reset; a met goal scores max(100, 1000 - 200 x (turns - 1)) x the model multiplier (1.0 for now). Each lesson's private evaluator judges the whole session (lesson 2 fails once any committed step enters the strip; lesson 3 records question use separately from delivery). Finished turns and the best score per lesson are saved locally, and saved turns replay without the model with their own lesson, goal and results. A deterministic simulator decides every step; the renderer only animates committed steps. There is no telemetry or cloud fallback. In a plain browser the room renders but live play needs the desktop app.
 
 A developer-only command-line smoke run (below) drives the same contract against pinned runtimes and models for model comparison.
+
+The Models panel offers E4B and the pinned Qwen3 4B comparison candidate. Downloads
+are explicit; switching models starts a fresh lesson while same-model recovery
+keeps progress. Removal keeps saves. New turns record generation settings: choose
+Compare to revise wording or run another installed model from that turn's starting
+room and supplied context. Comparison has separate progress, never updates best
+scores, and saves up to five complete A/B pairs independently of recent history.
+One room replays either side with play/pause and stepping. Older turns still replay,
+but lack the settings needed for an exact comparison. Qwen3 is not a qualified
+Light option; both score multipliers remain provisional 1.0.
 
 ## Run
 
@@ -60,16 +70,17 @@ builds the private, unsigned per-user NSIS installer at src-tauri/target/release
 
 - [Complete plan](docs/plan/README.md): product direction, contracts, art reference and implementation sequence.
 - [Verification record](docs/verification.md): checks actually run and platform gaps.
+- [Next-step handoff](docs/handoff.md): current checkpoint, review build and remaining gates.
 - [P3 beginner observation](docs/p3-observation.md): session record and P3 founder acceptance.
 - [Agent guide](AGENTS.md): change locations and project boundaries.
 - src/domain: pure simulation and deterministic routing.
 - src/lessons: the lesson registry, lessons 1-3 (room, player goal, private evaluator and card, authored turn feedback) and the model-visible observation builder.
 - src/inference: reply contract and parser, compact decoding grammar, request builder and prompt version, and the typed native host adapter (host.ts).
 - src/application: attempt lifecycle reducer with stale-reply rejection, cumulative session facts (facts.ts), and the score formula.
-- src/storage: versioned saved turns (P3 version 1 and P4 evidence version 2) and best scores, evidence and trace checks, and replay.
+- src/storage: versioned saved turns (P3 version 1, P4 evidence version 2, P5 settings version 3), best scores, model preference and bounded comparison pairs, evidence/trace checks and replay.
 - src/rendering: PixiJS room scene and original code-drawn art (scene.ts), plus renderer-only projection and motion timing (motion.ts).
 - src/ui: React model setup and play screen, and the Pixi mount (RoomView.tsx).
-- src-tauri: native host. Narrow commands for the bundled catalog, model download and verification, runtime start/stop and generation, and two named save records; single-instance lock; Windows job object so the runtime never outlives the app.
+- src-tauri: native host. Narrow catalog, download, runtime and generation commands, four named save records, exclusive model operations and cancellation tied to operation IDs; single-instance lock; Windows job object so the runtime never outlives the app.
 - scripts: fixture run for all lessons, pinned artifact fetch, smoke harness with the P1 and P4 development sets (`--set p4`) and plan checks.
 - tests: simulation, parser, grammar, request-allowlist, attempt-lifecycle, lesson feedback and score, saved-record and renderer-transition cases.
 
@@ -93,6 +104,15 @@ Copied the complete planning folder, including direction-a.png, from gecko-road-
 This repository is now the canonical home for Tiny Robot. The original website copy was retained. The website remains responsible for eventual public presentation.
 
 ## Next
+
+P5's private Windows implementation adds choice and comparison; see the
+[P5 plan](docs/plan/P5.md) and [executed evidence](docs/verification.md#p5-choice-and-comparison-october-26).
+Qwen3 completes clear tasks but has observed clarification, unavailable-dock and
+multi-turn failures. It is exposed as a comparison candidate, not a release-qualified
+or Light model. P4 acceptance, P5 review, frozen qualification, final multipliers,
+offline acceptance and the other platform checks remain open. The latest P5 native
+check uses a separate test app identity and existing verified model files; the older
+NSIS installer identities below describe their earlier P3/P4 builds.
 
 Alex fully accepted P3 on October 26: the private Windows lesson 1 prototype with Enter-to-send input, a fresh composer, compact prompt history and the shutdown cleanup fixes. P4 (lessons 2 and 3) is built and checked on Windows, including real E4B runs on both backends and the private installer; it awaits Alex's review (see [the P4 record](docs/verification.md#p4-lessons-2-and-3-october-26)). Network-disabled testing remains deferred/unverified; no additional beginner session is claimed. These evidence limits are retained under P3 acceptance. See [the acceptance record](docs/verification.md#p3-acceptance-october-26) for the exact accepted artifact and scope.
 

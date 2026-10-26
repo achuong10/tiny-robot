@@ -49,7 +49,7 @@ export type AttemptEvent =
   | Readonly<{ type: "reset" }>
   | Readonly<{ type: "select"; initial: World; zoneDescriptions: Readonly<Record<string, string>> }>
   | Readonly<{ type: "runtime"; modelSessionId: string | null }>
-  | Readonly<{ type: "model"; modelSessionId: string | null }>;
+  | Readonly<{ type: "model"; modelSessionId: string | null; force?: boolean }>;
 
 export function createAttempt(initial: World, zoneDescriptions: Readonly<Record<string, string>>, modelSessionId: string | null): Attempt {
   return { phase: "ready", initial, turnStart: initial, world: initial, zoneDescriptions, turns: 0, attemptId: 0, revision: 0, modelSessionId,
@@ -145,7 +145,7 @@ export function reduce(s: Attempt, e: AttemptEvent): Attempt {
     case "model":
       if (s.phase === "generating" || s.phase === "clarifying" || s.phase === "executing") return s;
       // A different model starts a new session so a score belongs to one model.
-      return e.modelSessionId === s.modelSessionId ? { ...s, notice: null } : { ...restart(s), modelSessionId: e.modelSessionId };
+      return !e.force && e.modelSessionId === s.modelSessionId ? { ...s, notice: null } : { ...restart(s), modelSessionId: e.modelSessionId };
   }
 }
 

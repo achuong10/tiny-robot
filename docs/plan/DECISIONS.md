@@ -69,3 +69,12 @@ October 23, 2026: Alex selected cross-platform desktop scope with primarily Wind
 October 24, 2026: after the P1 smoke runs showed that small models rarely ask clarifying questions, Alex set the core loop: players prompt the robot to a goal over turns (one Run per turn), the room keeps partial progress, and a met objective scores by turns times a model difficulty multiplier. Lessons remain teaching levels. This replaces the earlier no-score progression and the rule that every retry restores the starting room. The multiplier source, the clarification requirement by tier and local-only scores are recommendations above, not yet approved.
 
 October 24, 2026 (later): at the P0-P2 checkpoint Alex passed the P2 visual proof, adopted the compact decoding grammar, selected Gemma 4 E4B for P3, set the P3 score formula, chose Vulkan with CPU fallback, and chose an unsigned NSIS installer with one real download test.
+
+October 26, 2026: Alex explicitly stated "P3 fully accepted" for the latest private
+Windows lesson 1 prototype, including Enter-to-send input, the fresh composer,
+compact prompt history and removal of explanatory notes. P3's founder/screen/clarity
+acceptance gates are closed and P4 is next. Network-disabled testing remains
+deferred/unverified and no additional beginner observation is claimed. Acceptance
+records these evidence limits; it does not invent test results, close P1 model
+qualification or authorize public release. The repository's docs/verification.md
+owns the exact accepted artifact hashes and executed evidence.

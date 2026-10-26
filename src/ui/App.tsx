@@ -77,8 +77,9 @@ export function App() {
   const sent = useRef<string | null>(null), saved = useRef<number>(0), lessonSession = useRef(newId());
   const timings = useRef<Generation[]>([]);
   const turnRuntime = useRef<RuntimeInfo | null>(null);
-  const instructionBox = useRef<HTMLTextAreaElement>(null), answerBox = useRef<HTMLTextAreaElement>(null), primary = useRef<HTMLButtonElement>(null);
+  const instructionBox = useRef<HTMLInputElement>(null), answerBox = useRef<HTMLInputElement>(null), primary = useRef<HTMLButtonElement>(null);
   const replayBack = useRef<HTMLButtonElement>(null);
+  const historyList = useRef<HTMLOListElement>(null);
 
   const model: CatalogModel | undefined = hostState?.catalog[0];
 
@@ -190,6 +191,15 @@ export function App() {
   useEffect(() => { if (s.phase === "clarifying") answerBox.current?.focus(); }, [s.phase]);
   useEffect(() => { if (feedback && !met) instructionBox.current?.focus(); else if (feedback && met) primary.current?.focus(); }, [feedback !== null, met]);
   useEffect(() => { if (replay) replayBack.current?.focus(); }, [replay?.record.id]);
+  // Accepted submissions leave a fresh composer; failed turns remain editable.
+  useEffect(() => { if (s.attemptId > 0) setInstruction(""); }, [s.attemptId]);
+  useEffect(() => {
+    if (s.outcome && s.cursor === 0 && (s.outcome.kind !== "executed" || s.outcome.error !== null))
+      setInstruction(text => text || s.instruction);
+  }, [s.outcome]);
+  useEffect(() => {
+    if (historyList.current) historyList.current.scrollTop = historyList.current.scrollHeight;
+  }, [s.turns, s.transcript.length, replay?.record.id]);
 
   const run = () => {
     if (!runtime || met || busy(s) || instruction.trim() === "") return;
@@ -247,6 +257,12 @@ export function App() {
   const detailInstruction = replay ? replay.record.instruction : s.instruction || instruction || FIRST_LESSON.suggestion;
   const request = useMemo(() => buildRequest({ observation: observe(detailWorld, {}), instruction: detailInstruction, transcript: detailTranscript }),
     [detailWorld, detailInstruction, detailTranscript]);
+  const historySession = replay ? replay.record.sessionId : lessonSession.current;
+  const historyTurn = replay ? replay.record.turn : s.turns;
+  const prompts = sessions.turns.filter(t => t.sessionId === historySession && t.turn < historyTurn)
+    .sort((a, b) => a.turn - b.turn);
+  const activePrompt = replay ? replay.record : s.turns > 0
+    ? { turn: s.turns, instruction: s.instruction, transcript: s.transcript } : null;
 
   return <div className="app">
     <header className="topbar">
@@ -279,12 +295,23 @@ export function App() {
           <div><dt>Energy</dt><dd>{roomWorld.energy} / 40</dd></div>
           <div><dt>Best</dt><dd>{best ? best.score : "–"}</dd></div>
         </dl>
+        {activePrompt && <section className="prompt-history" aria-label="Your prompts">
+          <h3>Your prompts</h3>
+          <ol ref={historyList} tabIndex={0} aria-label="Submitted prompts">
+            {[...prompts, activePrompt].map(t => <li key={t.turn}>
+              <span className="prompt-number">{t.turn}</span><div>
+                <p>{t.instruction}</p>
+                {t.transcript.map((x, i) => <p className="prompt-answer" key={i}><span>Reply:</span> {x.answer}</p>)}
+              </div>
+            </li>)}
+          </ol>
+        </section>}
       </aside>
       <section className="command" aria-label="Instruction and controls">
         {replay ? <>
           <div className="prompt-row">
             <label className="field"><span className="label">Saved instruction · turn {replay.record.turn}</span>
-              <textarea rows={2} readOnly value={replay.record.instruction} />
+              <input type="text" readOnly value={replay.record.instruction} />
             </label>
             <button ref={replayBack} className="secondary" onClick={leaveReplay}>Back to the live room</button>
           </div>
@@ -296,9 +323,9 @@ export function App() {
             <label className="field">
               <span className="label">Robot asks</span>
               <span className="question">{s.question.question}</span>
-              <textarea ref={answerBox} rows={1} value={answer} maxLength={1000} placeholder="Type your reply" aria-describedby="instruction-help model-context"
+              <input type="text" ref={answerBox} value={answer} maxLength={1000} placeholder="Type your reply" enterKeyHint="send"
                 onChange={e => setAnswer(e.target.value)}
-                onKeyDown={e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); sendAnswer(answer); } }} />
+                onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); if (!e.repeat) sendAnswer(answer); } }} />
             </label>
             <div className="controls">
               <button className="primary" disabled={answer.trim() === ""} onClick={() => sendAnswer(answer)}><Icon d={PLAY} />Reply</button>
@@ -313,10 +340,10 @@ export function App() {
         </> : <>
           <div className="prompt-row">
             <label className="field">
-              <span className="label">{met ? "Instruction just sent" : "Instruction for this Run"}</span>
-              <textarea ref={instructionBox} rows={2} value={instruction} maxLength={1000} placeholder={`For example: “${FIRST_LESSON.suggestion}”`}
-                aria-describedby="instruction-help model-context" disabled={busy(s) || met} onChange={e => setInstruction(e.target.value)}
-                onKeyDown={e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); run(); } }} />
+              <span className="label">{met ? "Last instruction" : "Your instruction"}</span>
+              <input type="text" ref={instructionBox} value={met ? s.instruction : instruction} maxLength={1000} placeholder={`For example: “${FIRST_LESSON.suggestion}”`}
+                enterKeyHint="send" disabled={busy(s) || met} onChange={e => setInstruction(e.target.value)}
+                onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); if (!e.repeat) run(); } }} />
             </label>
             <div className="controls">
               {busy(s)
@@ -326,16 +353,9 @@ export function App() {
               {!met && <button className="secondary" disabled={s.turns === 0 && s.outcome === null} onClick={reset}><Icon d={RESET} />Reset</button>}
             </div>
           </div>
-          <p className="hint">{s.notice ?? (met ? s.turns === 1 ? "Goal met in one turn. Play again to try another instruction." : "Goal met. Play again to try in fewer turns." : "Ctrl+Enter runs. Each Run is one turn; the room keeps the robot’s progress until you Reset.")}
+          <p className="hint">{s.notice ?? (met ? "" : "Enter to send.")}
             {lastReply?.status === "ok" && !busy(s) ? ` Last reply took ${seconds(lastReply.ms)}.` : ""}</p>
         </>}
-        {!replay && setup === "ready" && <div className="input-notes">
-          <p id="instruction-help">{s.phase === "clarifying"
-            ? <>Reply continues this Run with your original instruction, the robot’s question and your answer.</>
-            : met ? <>This is the instruction that was sent. Play again restores the room; edit or replace this text before your next Run.</>
-            : <><strong>Run sends the whole box.</strong> Text left from your previous turn is sent again. Edit or replace it before Run; earlier turns are not added separately.</>}</p>
-          <p id="model-context">The model receives game rules, a written room description and your words. The goal card and room picture stay hidden. Retrying does not train the model.</p>
-        </div>}
       </section>
     </main>
     <section className="details" aria-label="Turn details">

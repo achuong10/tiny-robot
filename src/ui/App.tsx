@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { createAttempt, pendingRequest, reduce } from "../application/attempt.ts";
-import type { Attempt } from "../application/attempt.ts";
 import { bestKey, turnScore } from "../application/score.ts";
 import { sameCell } from "../domain/world.ts";
 import type { Cell, World } from "../domain/world.ts";
@@ -14,6 +13,7 @@ import type { Mood } from "../rendering/scene.ts";
 import { addTurn, emptyProgress, emptySessions, evidenceTurn, parseProgress, parseSessions, recordBest, replayAdvance, replayFinished as finishedReplay, replayFrames, replayWorld as replayShown, sameRequestContract, supportedTurn } from "../storage/records.ts";
 import type { Progress, Replay, Sessions, TurnRecord } from "../storage/records.ts";
 import { RoomView } from "./RoomView.tsx";
+import { turnControls } from "./turn-controls.ts";
 
 // Play screen: three lessons in one room, one installed model, real local
 // inference. The simulator decides every move; the room animates committed
@@ -67,7 +67,6 @@ const where = (w: World, id: string): string => {
 const zoneName = (id: string) => id.replace(/-/g, " ");
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const cellText = (c: Cell) => `(${c.x}, ${c.y})`;
-const busy = (s: Attempt) => s.phase === "generating" || s.phase === "clarifying" || s.phase === "executing";
 
 // Text summary of the room shown, for assistive technology: the actual cubes,
 // docks and marked cells of this world, plus the goal status.
@@ -201,6 +200,8 @@ export function App() {
   const met = s.outcome !== null && evaluation.met;
   const score = met ? turnScore(s.turns, model?.multiplier ?? 1) : null;
   const shown = settled === s.world;
+  // Replay has its own presentation boundary; only the live turn gates gameplay.
+  const { busy, settling } = turnControls(s, replay ? s.world : settled);
   const feedback = s.outcome !== null && shown ? lesson.feedback(s, evaluation) : null;
 
   // Save each finished turn once, after it has been shown, with the session
@@ -241,7 +242,7 @@ export function App() {
   }, [s.turns, s.transcript.length, replay?.record.id]);
 
   const run = () => {
-    if (!runtime || met || busy(s) || instruction.trim() === "") return;
+    if (!runtime || met || busy || instruction.trim() === "") return;
     turnRuntime.current = runtime;
     setReplay(null); timings.current = [];
     dispatch({ type: "run", instruction, requestId: newId() });
@@ -256,13 +257,14 @@ export function App() {
     if (generating) void host.cancelGeneration();
   };
   const reset = () => {
+    if (settling) return;
     if (s.phase === "generating") void host.cancelGeneration();
     dispatch({ type: "reset" }); setReplay(null); lessonSession.current = newId(); timings.current = [];
     setTimeout(() => instructionBox.current?.focus(), 0);
   };
   // Another lesson starts its own room and session; the loaded model and
   // saved records stay. Not while the robot is busy or a replay is shown.
-  const pickerLocked = busy(s) || replay !== null;
+  const pickerLocked = busy || replay !== null;
   const selectLesson = (next: Lesson) => {
     if (next.info.id === lessonId || pickerLocked) return;
     dispatch({ type: "select", initial: next.info.create(), zoneDescriptions: next.info.zoneDescriptions });
@@ -272,7 +274,7 @@ export function App() {
   };
   const startReplay = (record: TurnRecord) => {
     const frames = replayFrames(record);
-    if (!frames || busy(s)) return;
+    if (!frames || busy) return;
     setReplay({ record, frames, index: 0 });
   };
   const leaveReplay = () => {
@@ -325,7 +327,7 @@ export function App() {
     .sort((a, b) => a.turn - b.turn);
   const activePrompt = replay ? replay.record : s.turns > 0
     ? { turn: s.turns, instruction: s.instruction, transcript: s.transcript } : null;
-  const pickerNote = replay ? "Leave the replay to change lessons." : busy(s) ? "Stop the robot to change lessons."
+  const pickerNote = replay ? "Leave the replay to change lessons." : busy ? "Stop the robot to change lessons."
     : "Changing lessons starts a fresh room.";
 
   return <div className="app">
@@ -425,19 +427,19 @@ export function App() {
             <label className="field">
               <span className="label">{met ? "Last instruction" : "Your instruction"}</span>
               <input type="text" ref={instructionBox} value={met ? s.instruction : instruction} maxLength={1000} placeholder={`For example: “${lesson.info.suggestion}”`}
-                enterKeyHint="send" disabled={busy(s) || met} onChange={e => setInstruction(e.target.value)}
+                enterKeyHint="send" disabled={busy || met} onChange={e => setInstruction(e.target.value)}
                 onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); if (!e.repeat) run(); } }} />
             </label>
             <div className="controls">
-              {busy(s)
+              {busy
                 ? <button ref={primary} className="primary" onClick={stop}><Icon d={STOP} />Stop</button>
                 : met ? <button ref={primary} className="primary" onClick={reset}><Icon d={RESET} />Play again</button>
                 : <button ref={primary} className="primary" disabled={instruction.trim() === ""} onClick={run}><Icon d={PLAY} />Run</button>}
-              {!met && <button className="secondary" disabled={s.turns === 0 && s.outcome === null} onClick={reset}><Icon d={RESET} />Reset</button>}
+              {!met && <button className="secondary" disabled={settling || (s.turns === 0 && s.outcome === null)} onClick={reset}><Icon d={RESET} />Reset</button>}
             </div>
           </div>
           <p className="hint">{s.notice ?? (met ? "" : "Enter to send.")}
-            {lastReply?.status === "ok" && !busy(s) ? ` Last reply took ${seconds(lastReply.ms)}.` : ""}</p>
+            {lastReply?.status === "ok" && !busy ? ` Last reply took ${seconds(lastReply.ms)}.` : ""}</p>
         </>}
       </section>
     </main>
@@ -469,7 +471,7 @@ export function App() {
               <span>{info ? `Lesson ${info.number}` : "Unknown lesson"} · turn {t.turn}: “{t.instruction.slice(0, 60)}”{t.met ? ` · goal met, ${t.score}`
                 : t.version === 2 && t.result.route === "missed" && t.result.delivered ? " · route constraint missed" : ""}
                 {supportedTurn(t) ? "" : " · limited details in this build"}</span>
-              <button className="link" disabled={busy(s) || replayFrames(t) === null} onClick={() => startReplay(t)}>Replay</button>
+              <button className="link" disabled={busy || replayFrames(t) === null} onClick={() => startReplay(t)}>Replay</button>
             </li>;
           })}</ul>}
         <label className="toggle"><input type="checkbox" checked={reduced} onChange={e => setReduced(e.target.checked)} />Reduce motion</label>

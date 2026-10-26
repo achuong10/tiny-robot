@@ -1,8 +1,24 @@
 # P3 beginner observation
 
-Status: pending. Alex can arrange a participant; no beginner has been observed.
-Offline acceptance is separately pending at Alex's request. This session does not
-close either gate by itself.
+Status: first observation completed October 25; follow-up clarity acceptance open.
+One beginner with little or no prior AI experience completed the goal in five
+turns (score 200), answered a real clarification, then completed a revised attempt
+in one turn (score 1000). The agent launched the app and gave neutral task prompts;
+it entered no gameplay input. Outside facilitator help was not reported.
+
+The participant could not explain the model's input or whether retrying trained it.
+Retained instruction text made it unclear what would be resent. The result-checking
+interview question was itself unclear, so that answer is not evidence that the
+participant failed to inspect the room. Two valid but ineffective move plans also
+left the room unchanged without a useful explanation.
+
+The follow-up build makes input/resend/training boundaries visible beside the
+controls and explains plans that make no changes. These fixes need a short repeat
+clarity check; no learning-efficacy claim follows from one observed participant.
+Participant installation, download, restart and replay were not observed. The test
+computer already contained the app, model and QA scores. Raw instructions, answers,
+transcripts and screenshots remain only in ignored output/p3-beginner/.
+Offline acceptance is separately pending at Alex's request.
 
 Use the current private Windows candidate identified in [Verification](verification.md).
 It uses the model already installed on the test computer; do not count that as a
@@ -38,7 +54,8 @@ and unexpected model results without attributing hidden reasoning to the model.
 ## Ask afterward
 
 - What did the robot receive? Could it see the goal card?
-- Why check the room after a reply? Does success prove the model understood?
+- After a Run, how did you decide whether the goal was met? Would the written
+  reply alone be enough? Does success prove the model understood?
 - Did revising the instruction train the model?
 - What would you change about the screen or feedback?
 

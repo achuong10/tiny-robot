@@ -28,6 +28,7 @@ struct Host {
     runtime: tokio::sync::Mutex<Option<Runtime>>,
     download: Mutex<Option<CancellationToken>>,
     generation: Mutex<Option<CancellationToken>>,
+    shutdown: CancellationToken,
     store: Mutex<()>,
 }
 
@@ -107,8 +108,9 @@ async fn load_model(host: State<'_, Host>, id: String) -> Result<RuntimeInfo, St
     }
     let path = download::model_path(&models, model);
     let runtimes = host.resources.join("runtime");
-    let vulkan = runtime::start(&host.job, &runtimes.join("vulkan"), &path, model, "vulkan", &host.loopback).await;
-    let started = match vulkan {
+    let start = async {
+      let vulkan = runtime::start(&host.job, &runtimes.join("vulkan"), &path, model, "vulkan", &host.loopback).await;
+      Ok::<Runtime, String>(match vulkan {
         Ok(r) => r,
         Err(reason) => {
             let mut r = runtime::start(&host.job, &runtimes.join("cpu"), &path, model, "cpu", &host.loopback).await
@@ -116,6 +118,14 @@ async fn load_model(host: State<'_, Host>, id: String) -> Result<RuntimeInfo, St
             r.info.fallback_reason = Some(reason);
             r
         }
+      })
+    };
+    // Dropping an in-flight start drops its kill-on-drop child. Shutdown must
+    // not wait up to the readiness timeout for this mutex to become available.
+    let started = tokio::select! {
+        biased;
+        _ = host.shutdown.cancelled() => return Err("The app is closing.".into()),
+        result = start => result?,
     };
     let info = started.info.clone();
     *slot = Some(started);
@@ -229,7 +239,7 @@ pub fn run() {
             app.manage(Host {
                 data, local, resources, job: job::Job::new().ok_or("could not create the runtime job object")?,
                 downloads: download::client(), loopback: runtime::local_client(),
-                runtime: tokio::sync::Mutex::new(None), download: Mutex::new(None), generation: Mutex::new(None), store: Mutex::new(()),
+                runtime: tokio::sync::Mutex::new(None), download: Mutex::new(None), generation: Mutex::new(None), shutdown: CancellationToken::new(), store: Mutex::new(()),
             });
             Ok(())
         })
@@ -242,12 +252,19 @@ pub fn run() {
     app.run(|app, event| {
         if let RunEvent::Exit = event {
             let host = app.state::<Host>();
+            host.shutdown.cancel();
+            if let Some(token) = host.generation.lock().unwrap().as_ref() {
+                token.cancel();
+            }
             if let Some(token) = host.download.lock().unwrap().as_ref() {
                 token.cancel();
             }
-            if let Some(r) = tauri::async_runtime::block_on(async { host.runtime.lock().await.take() }) {
-                tauri::async_runtime::block_on(r.stop());
+            if let Err(reason) = host.job.terminate() {
+                eprintln!("Runtime shutdown: {reason}");
             }
+            if let Ok(mut slot) = host.runtime.try_lock() {
+                if let Some(r) = slot.take() { tauri::async_runtime::block_on(r.stop()); }
+            };
         }
     });
 }

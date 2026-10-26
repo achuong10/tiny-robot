@@ -52,6 +52,19 @@ describe("lesson 1 feedback", () => {
     const f = turnFeedback(turn(fresh(), raw, 1));
     expect(f?.problem).toBe("The plan could not start: Pickup requires cardinal adjacency.");
   });
+  it("explains a valid move that leaves the room unchanged", () => {
+    let s = turn(fresh(), plan("cube-a", 3), 1);
+    const before = s.world;
+    s = turn(s, JSON.stringify({ kind: "plan", interpretation: "Approach the dock.", actions: [
+      { kind: "move_to", targetId: "dock-1", avoidZoneIds: [] }] }), 2);
+    expect(s.world).toEqual(before);
+    expect(s.plan?.frames).toHaveLength(0);
+    expect(s.turns).toBe(2);
+    const feedback = turnFeedback(s);
+    expect(feedback?.problem).toBe("The plan made no changes to the room.");
+    expect(feedback?.next).toContain("stays held until it is placed");
+    expect(feedback?.result).toContain("holding Red cube A");
+  });
   it("reports inability, invalid output and stop without changing the room", () => {
     const declined = turn(fresh(), JSON.stringify({ kind: "cannot_complete", reason: "No stacking." }), 1);
     expect(turnFeedback(declined)?.result).toContain("No stacking.");

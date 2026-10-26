@@ -106,7 +106,11 @@ pub async fn start(job: &crate::job::Job, runtime_dir: &Path, model_path: &Path,
     #[cfg(windows)]
     command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     let mut child = command.spawn().map_err(|e| format!("Could not start the {backend} runtime: {e}"))?;
-    job.assign(&child);
+    if let Err(reason) = job.assign(&child) {
+        // Never keep a model process whose crash cleanup is not guaranteed.
+        let _ = child.kill().await;
+        return Err(reason);
+    }
     let log = Arc::new(Mutex::new(VecDeque::<String>::new()));
     for stream in [child.stdout.take().map(|s| Box::new(s) as Box<dyn tokio::io::AsyncRead + Unpin + Send>),
                    child.stderr.take().map(|s| Box::new(s) as Box<dyn tokio::io::AsyncRead + Unpin + Send>)].into_iter().flatten() {

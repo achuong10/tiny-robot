@@ -416,6 +416,37 @@ Not verified or open:
 - Statistical qualification: these are development observations. Clarification
   passing 6 of 6 is not a measured rate.
 
+## P4 review fixes, October 26
+
+Changes after review of d4e08dd:
+- Live controls retain the current turn through its final animation. Lesson
+  selection, another Run, Reset/Play again and Replay cannot discard an outcome
+  before it is shown and captured by the existing save effect. Stop can finish
+  the current animation. Replay retains its separate presentation boundary.
+- Version 2 evidence now requires a simulator-reproduced trace before results
+  load. Finished plans must match every frame and their execution error; only
+  player-stopped plans may keep a prefix. Invalid inference outcomes cannot
+  carry frames. Unknown lesson versions show limited support even when their
+  evaluator is familiar. Legacy version 1 parsing remains unchanged.
+- `npm run check`: TypeScript, 120 tests and plan-link checks passed.
+  `npm run build` and `npm run fixture` passed. New regressions cover final-step
+  presentation in all lessons, stopped steps/questions, omitted crossing frames,
+  altered/incomplete traces and valid zero-step/stopped records.
+- Read-only compatibility check: all 19 turns from the earlier P4 native save
+  copy and all 11 turns from the P3 save copy loaded without notices.
+- Rendered UI and keyboard verification of these fixes remain unverified:
+  in-app browser access timed out; local Chrome automation was unavailable and
+  app-access approval initially timed out. On retry, native Chrome access worked
+  and a guest window was opened, but the local fixture URL returned
+  ERR_CONNECTION_TIMED_OUT. The test server was restarted outside the sandbox;
+  before its reload could be verified, Computer Use stopped because it could
+  not determine Chrome's current URL confidently enough to enforce policy.
+  No gameplay or keyboard assertion was observed on either attempt. An ignored
+  scripted fixture remains in output/review-fixes/ to hold the final settle
+  callback for inspection.
+  No native/package or real-model run was repeated for these frontend/storage
+  fixes; earlier package identities and observations describe the earlier build.
+
 ## Platform access plan
 
 Windows is the primary development/test environment. Next arrange a Linux desktop VM for functional/build checks, with GPU inference qualified separately. macOS access remains pending. A VM does not establish low-end physical-device performance.

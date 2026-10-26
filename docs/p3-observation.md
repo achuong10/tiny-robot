@@ -1,6 +1,6 @@
 # P3 beginner observation
 
-Status: first observation completed October 25; follow-up clarity acceptance open.
+Status: first observation completed October 25; Alex fully accepted P3 on October 26.
 One beginner with little or no prior AI experience completed the goal in five
 turns (score 200), answered a real clarification, then completed a revised attempt
 in one turn (score 1000). The agent launched the app and gave neutral task prompts;
@@ -12,13 +12,19 @@ interview question was itself unclear, so that answer is not evidence that the
 participant failed to inspect the room. Two valid but ineffective move plans also
 left the room unchanged without a useful explanation.
 
-The follow-up build makes input/resend/training boundaries visible beside the
-controls and explains plans that make no changes. These fixes need a short repeat
-clarity check; no learning-efficacy claim follows from one observed participant.
+The October 25 follow-up added explanations beside the controls and feedback for
+plans that make no changes. On October 26 Alex rejected the explanatory block as
+unnecessary and requested a simpler interaction: Enter submits a single-line
+instruction, the composer clears after acceptance, and a compact transcript shows
+submitted prompts and clarification answers beside the goal. Failed prompts return
+for editing. The explanatory block is removed. Alex accepted this revised UX as
+part of full P3 acceptance; no additional participant repeat was conducted and no
+learning-efficacy claim follows from one observed participant.
 Participant installation, download, restart and replay were not observed. The test
 computer already contained the app, model and QA scores. Raw instructions, answers,
 transcripts and screenshots remain only in ignored output/p3-beginner/.
-Offline acceptance is separately pending at Alex's request.
+Network-disabled testing remains deferred and unverified. Alex's acceptance closes
+P3 with that recorded evidence limit; it does not claim an offline test passed.
 
 Use the current private Windows candidate identified in [Verification](verification.md).
 It uses the model already installed on the test computer; do not count that as a

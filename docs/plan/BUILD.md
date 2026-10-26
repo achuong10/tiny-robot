@@ -1,6 +1,6 @@
 # Build Sequence
 
-> Current status, October 25: P0 native checks passed, P2 visual proof accepted, and P3 lesson 1 built privately on Windows. One beginner session exposed input/training clarity gaps; the follow-up build fixes these and strengthens shutdown cleanup. P1 remains open; P3 repeat clarity/offline/screen review gates remain open. Root README.md and docs/verification.md own actual results. The packages below retain the full product scope.
+> Current status, October 26: P0 native checks passed, P2 visual proof accepted, and Alex fully accepted the private Windows P3 lesson 1 build. P4 (lessons 2 and 3) is next; it has not started. P1 remains open. Network-disabled testing remains deferred/unverified and no additional beginner session is claimed; these evidence limits carry forward into qualification. Root README.md and docs/verification.md own actual results and artifact identity. Public release and cross-platform qualification remain separate.
 
 
 ## Delivery strategy
@@ -17,7 +17,7 @@ Implementation through P3's first Windows lesson is present; remaining product w
 | P1: Local inference proof | P0 | Light and Balanced candidate smoke evaluation through the final-style structured request contract | Clear instruction and answered continuation on both tiers; useful clarification on the default tier, measured on harder tiers where it sets the multiplier (proposed, October 24); invalid-output handling, cancellation and restart | 4-8 hours |
 | P2: Visual/simulation proof | P0 | One styled room and one animated legal delivery from fixture actions | Direction A comparison, depth/pickup/carry/stop and headless rule checks | 6-12 hours |
 | P3: Complete first lesson | P1, P2 | One-model download/verify/load plus L1 input, clarification, result, turns from the current room, reset, score and local save | First complete installed local loop, offline replay/reload and early beginner observation | 8-14 hours |
-| P4: Remaining lessons | P3 | L2/L3 configurations, route constraint history and uncertainty feedback | Each scenario solvable; no answer leakage or manufactured failure | 4-8 hours |
+| P4: Remaining lessons | P3 | L2/L3 configurations, route constraint history and uncertainty feedback | Each scenario solvable; no answer leakage or manufactured failure | 12-20 hours; see [P4 plan](P4.md) |
 | P5: Choice and comparison | P3; integrate with P4 | Qualified second model, safe switching, prompt/model comparisons, model removal | Matched snapshots/context; failed switch/late output cannot mutate world | 6-10 hours |
 | P6: Polish and qualification | P4, P5 | Finished assets, accessibility work, frozen real-model evaluation and cross-platform verification | Platform/hardware/model matrix and new-user observations; unsupported configurations explicit | Re-estimate for cross-platform scope |
 | P7: Package and handoff | P6 | Windows/Linux/macOS packages, bundled notices/help and reviewed showcase evidence | Each release target passes install, offline lessons and uninstall/data checks; approval record | Re-estimate for cross-platform scope |
@@ -25,6 +25,11 @@ Implementation through P3's first Windows lesson is present; remaining product w
 The earlier **40-76 engineering hours** was a single-OS estimate, not a cap or a current cross-platform total. Cross-platform delivery must include separate build, packaging, lifecycle, rendering and model checks. Record revised estimates as evidence becomes available; do not cut selected platforms or stop unfinished work merely to fit the old estimate or the studio's earlier showcase-time hypothesis.
 
 P1 and P2 are independent work packages after P0, but parallel staffing or multi-agent orchestration is not required. One implementer can do them sequentially. No website implementation work is part of this sequence.
+
+The [P4 implementation plan](P4.md) expands the lesson contracts into session-wide
+evaluation, save compatibility, lesson selection, rendering and verification work.
+It is a proposal only; P4 implementation has not started. Its estimate replaces
+the earlier 4-8-hour content estimate after inspecting the P3 integration gaps.
 
 ## Evidence checkpoints
 

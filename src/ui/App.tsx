@@ -14,6 +14,13 @@ import { addTurn, emptyProgress, emptySessions, evidenceTurn, parseProgress, par
 import type { Progress, Replay, Sessions, TurnRecord } from "../storage/records.ts";
 import { RoomView } from "./RoomView.tsx";
 import { turnControls } from "./turn-controls.ts";
+import { ModelManager } from "./ModelManager.tsx";
+import { ComparisonPanel } from "./ComparisonPanel.tsx";
+import { comparable } from "../application/comparison.ts";
+import type { ComparableTurn } from "../application/comparison.ts";
+import { addComparison, emptyComparisons, parseComparisons } from "../storage/comparisons.ts";
+import type { Comparison, Comparisons } from "../storage/comparisons.ts";
+import { parsePreferences, writeQueue } from "../storage/preferences.ts";
 
 // Play screen: three lessons in one room, one installed model, real local
 // inference. The simulator decides every move; the room animates committed
@@ -86,7 +93,7 @@ function roomSummary(w: World, title: string, status: string): string {
 
 // What a saved turn says about its own result, never reinterpreted by the live lesson.
 const savedResult = (t: TurnRecord): string => t.met ? "Goal met."
-  : t.version === 2 && t.result.delivered && t.result.route === "missed" ? "Delivered; route constraint missed." : "Goal not met.";
+  : t.version !== 1 && t.result.delivered && t.result.route === "missed" ? "Delivered; route constraint missed." : "Goal not met.";
 
 type Setup = "checking" | "browser" | "choose" | "downloading" | "loading" | "warming" | "ready";
 
@@ -109,45 +116,64 @@ export function App() {
   const [notice, setNotice] = useState<string | null>(null);
   const [replay, setReplay] = useState<Replay | null>(null);
   const [lastReply, setLastReply] = useState<Generation | null>(null);
+  const [selectedId, setSelectedId] = useState("gemma-4-e4b-it-qat-q4_0");
+  const [manage, setManage] = useState(false), [hostBusy, setHostBusy] = useState(false);
+  const [pairs, setPairs] = useState<Comparisons>(emptyComparisons);
+  const [comparison, setComparison] = useState<{ source: ComparableTurn; pair?: Comparison } | null>(null);
+  const operation = useRef(false), selectedRef = useRef(selectedId), transport = useRef(false);
+  const loadOperation = useRef<string | null>(null), downloadOperation = useRef<string | null>(null);
+  selectedRef.current = selectedId;
+  const currentAttempt = useRef(s); currentAttempt.current = s;
+  const stores = useRef(writeQueue(host.writeStore));
+  const pairsRef = useRef<Comparisons>(emptyComparisons), pairWrites = useRef<Promise<void>>(Promise.resolve());
   const sent = useRef<string | null>(null), saved = useRef<number>(0), lessonSession = useRef(newId());
   const timings = useRef<Generation[]>([]);
   const turnRuntime = useRef<RuntimeInfo | null>(null);
   const instructionBox = useRef<HTMLInputElement>(null), answerBox = useRef<HTMLInputElement>(null), primary = useRef<HTMLButtonElement>(null);
   const replayBack = useRef<HTMLButtonElement>(null);
   const historyList = useRef<HTMLOListElement>(null);
-  // Warm-up primes the current lesson's room, read through a ref so that
-  // choosing a lesson never re-runs model startup.
-  const warmup = useRef({ world: s.initial, zones: s.zoneDescriptions, instruction: lesson.info.suggestion });
-  warmup.current = { world: s.initial, zones: s.zoneDescriptions, instruction: lesson.info.suggestion };
 
-  const model: CatalogModel | undefined = hostState?.catalog[0];
+  const model: CatalogModel | undefined = hostState?.catalog.find(m => m.id === selectedId);
 
   // Startup: host state, saved records, and the installed model if there is one.
   const refresh = useCallback(async () => { const st = await host.state(); setHostState(st); return st; }, []);
-  const loadModel = useCallback(async (id: string) => {
-    setSetupError(null); setSetup("loading");
+  const loadModel = useCallback(async (id: string, preserve = false): Promise<RuntimeInfo | null> => {
+    if (operation.current || transport.current) return null;
+    operation.current = true;
+    const operationId = newId(); loadOperation.current = operationId;
+    if (!preserve) {
+      if (id !== selectedRef.current) {
+        dispatch({ type: "model", modelSessionId: null, force: true }); lessonSession.current = newId();
+        setInstruction(""); setAnswer(""); setLastReply(null); timings.current = []; turnRuntime.current = null;
+      }
+      selectedRef.current = id; setSelectedId(id);
+      void stores.current("settings", { version: 1, modelId: id }).catch(e => setNotice(`Could not save model choice: ${String(e)}`));
+    }
+    setSetupError(null); setRuntime(null); setHostState(st => st ? { ...st, runtime: null } : st); setSetup("loading");
     try {
-      const info = await host.load(id);
-      setRuntime(info); setSetup("warming");
-      // Prime the runtime's prompt cache with the fixed rules and the room so the first turn is not the slowest.
-      const w = warmup.current;
-      const warm = buildRequest({ observation: observe(w.world, w.zones), instruction: w.instruction, transcript: [] });
-      if (warm.ok) await host.generate(info.sessionId, warm.request, 1).catch(() => null);
+      const info = await host.load(id, operationId);
+      setRuntime(info);
+      setHostState(st => st ? { ...st, runtime: info } : st);
       setSetup("ready");
-    } catch (e) { setRuntime(null); setSetupError((e as Error).message); setSetup("choose"); }
+      return info;
+    } catch (e) { setRuntime(null); setHostState(st => st ? { ...st, runtime: null } : st); setSetupError((e as Error).message); setSetup("choose"); return null; }
+    finally { operation.current = false; loadOperation.current = null; }
   }, []);
   useEffect(() => {
     if (!isNative()) return;
     let cancelled = false;
     (async () => {
       try {
-        const [st, sessionsRead, progressRead] = await Promise.all([refresh(), host.readStore("sessions"), host.readStore("progress")]);
+        const [st, sessionsRead, progressRead, settingsRead, pairsRead] = await Promise.all([refresh(), host.readStore("sessions"), host.readStore("progress"), host.readStore("settings"), host.readStore("comparisons")]);
         if (cancelled) return;
         const ps = parseSessions(sessionsRead.json), pp = parseProgress(progressRead.json);
         setSessions(ps.value); setProgress(pp.value);
-        setNotice([sessionsRead.notice, progressRead.notice, ps.notice, pp.notice].filter(Boolean).join(" ") || null);
-        const first = st.catalog[0];
-        if (st.runtime) { setRuntime(st.runtime); setSetup("ready"); }
+        const prefs = parsePreferences(settingsRead.json, st.catalog.map(m => m.id)), comparisons = parseComparisons(pairsRead.json);
+        pairsRef.current = comparisons.value; setPairs(comparisons.value);
+        setNotice([sessionsRead.notice, progressRead.notice, settingsRead.notice, pairsRead.notice, ps.notice, pp.notice, prefs.notice, comparisons.notice].filter(Boolean).join(" ") || null);
+        const first = st.catalog.find(m => m.id === prefs.value.modelId) ?? st.catalog[0];
+        if (first) { selectedRef.current = first.id; setSelectedId(first.id); }
+        if (st.runtime) { selectedRef.current = st.runtime.modelId; setSelectedId(st.runtime.modelId); setRuntime(st.runtime); setSetup("ready"); }
         else if (first && st.installed.includes(first.id)) await loadModel(first.id);
         else setSetup("choose");
       } catch (e) { if (!cancelled) { setSetupError((e as Error).message); setSetup("choose"); } }
@@ -160,12 +186,24 @@ export function App() {
   // scored lesson; an actual model switch uses the reducer's separate model event.
   useEffect(() => { dispatch({ type: "runtime", modelSessionId: runtime?.sessionId ?? null }); }, [runtime?.sessionId]);
 
-  const startDownload = async () => {
-    if (!model) return;
-    setSetupError(null); setDownload({ id: model.id, received: 0, total: model.bytes, stage: "downloading" }); setSetup("downloading");
-    try { await host.download(model.id); await refresh(); await loadModel(model.id); }
+  const startDownload = async (id = selectedId) => {
+    const target = hostState?.catalog.find(m => m.id === id);
+    if (!target || operation.current || transport.current) return;
+    operation.current = true;
+    const operationId = newId(); downloadOperation.current = operationId;
+    setSetupError(null); setDownload({ id, received: 0, total: target.bytes, stage: "downloading" }); setSetup("downloading");
+    try { await host.download(id, operationId); await refresh(); }
     catch (e) { setSetupError((e as Error).message); setSetup("choose"); }
-    finally { setDownload(null); }
+    finally { operation.current = false; downloadOperation.current = null; setDownload(null); setSetup(runtime ? "ready" : "choose"); }
+  };
+  const removeModel = async (id: string) => {
+    if (operation.current || transport.current) return;
+    operation.current = true; setSetupError(null); setSetup("loading");
+    try {
+      if (runtime?.modelId === id) { await host.unload(); setRuntime(null); }
+      await host.remove(id); const st = await refresh(); setSetup(st.runtime ? "ready" : "choose");
+    } catch (e) { setSetupError(String(e)); const st = await refresh(); setRuntime(st.runtime); setSetup(st.runtime ? "ready" : "choose"); }
+    finally { operation.current = false; }
   };
 
   // Send the pending request once; stale replies are ignored by the reducer's ticket check.
@@ -175,17 +213,23 @@ export function App() {
     const key = `${p.ticket.requestId}/${p.ticket.attemptId}/${p.ticket.revision}`;
     if (sent.current === key) return;
     sent.current = key;
+    transport.current = true; setHostBusy(true);
     const ticket = p.ticket;
-    host.generate(runtime.sessionId, p.request).then(g => {
-      timings.current.push(g); setLastReply(g);
-      if (g.status === "ok") dispatch({ type: "reply", ticket, raw: g.content });
-      else if (g.status === "timeout") dispatch({ type: "timeout", ticket });
-      else if (g.status === "error") dispatch({ type: "failure", ticket, message: g.error ?? "The runtime returned an error." });
-      if (g.status !== "ok") void refresh().then(st => { if (!st.runtime) { setRuntime(null); setSetupError("The model stopped and needs to be loaded again."); setSetup("choose"); } });
+    host.generate(runtime.sessionId, p.request, p.request.maxOutputTokens, ticket.requestId).then(async g => {
+      if (currentAttempt.current.pending?.requestId === ticket.requestId) {
+        timings.current.push(g); setLastReply(g);
+        if (g.status === "ok") dispatch({ type: "reply", ticket, raw: g.content });
+        else if (g.status === "timeout") dispatch({ type: "timeout", ticket });
+        else if (g.status === "error") dispatch({ type: "failure", ticket, message: g.error ?? "The runtime returned an error." });
+      }
+      if (g.status !== "ok") {
+        const st = await refresh();
+        if (!st.runtime) { setRuntime(null); setSetupError("The model stopped and needs to be loaded again."); setSetup("choose"); }
+      }
     }).catch(e => {
       dispatch({ type: "failure", ticket, message: (e as Error).message });
-      void refresh().then(st => { if (!st.runtime) { setRuntime(null); setSetup("choose"); } });
-    });
+      return refresh().then(st => { if (!st.runtime) { setRuntime(null); setSetup("choose"); } });
+    }).finally(() => { transport.current = false; setHostBusy(false); });
   }, [s, runtime, refresh]);
 
   // Execution: the reducer commits one microstep after the room shows the previous one.
@@ -201,7 +245,8 @@ export function App() {
   const score = met ? turnScore(s.turns, model?.multiplier ?? 1) : null;
   const shown = settled === s.world;
   // Replay has its own presentation boundary; only the live turn gates gameplay.
-  const { busy, settling } = turnControls(s, replay ? s.world : settled);
+  const { busy: turnBusy, settling } = turnControls(s, replay ? s.world : settled);
+  const busy = turnBusy || hostBusy;
   const feedback = s.outcome !== null && shown ? lesson.feedback(s, evaluation) : null;
 
   // Save each finished turn once, after it has been shown, with the session
@@ -213,16 +258,16 @@ export function App() {
     const at = new Date().toISOString();
     const record = evidenceTurn({ ...s, outcome: s.outcome }, lesson, { id: newId(), sessionId: lessonSession.current, at, score,
       model: { id: model.id, name: model.name, sha256: model.sha256, backend: completedRuntime.backend, runtimeBuild: hostState.runtimeBuild, multiplier: model.multiplier },
-      timings: timings.current.map(g => ({ ms: g.ms, firstTokenMs: g.firstTokenMs, completionTokens: g.completionTokens })) });
+      settings: model.settings, timings: timings.current.map(g => ({ ms: g.ms, firstTokenMs: g.firstTokenMs, completionTokens: g.completionTokens })) });
     timings.current = [];
     const nextSessions = addTurn(sessions, record);
     setSessions(nextSessions);
-    void host.writeStore("sessions", JSON.stringify(nextSessions)).catch(e => setNotice(`Could not save this turn: ${(e as Error).message}`));
+    void stores.current("sessions", nextSessions).catch(e => setNotice(`Could not save this turn: ${(e as Error).message}`));
     if (score !== null) {
       const nextProgress = recordBest(progress, bestKey(lesson.info.id, model.id), score, s.turns, at);
       if (nextProgress !== progress) {
         setProgress(nextProgress);
-        void host.writeStore("progress", JSON.stringify(nextProgress)).catch(e => setNotice(`Could not save the score: ${(e as Error).message}`));
+        void stores.current("progress", nextProgress).catch(e => setNotice(`Could not save the score: ${(e as Error).message}`));
       }
     }
   }, [s, shown, runtime, model, hostState, score, sessions, progress, lesson]);
@@ -254,17 +299,18 @@ export function App() {
   const stop = () => {
     const generating = s.phase === "generating";
     dispatch({ type: "stop" }); setStopSignal(n => n + 1);
-    if (generating) void host.cancelGeneration();
+    if (generating && s.pending) void host.cancelGeneration(s.pending.requestId);
   };
   const reset = () => {
     if (settling) return;
-    if (s.phase === "generating") void host.cancelGeneration();
+    if (s.phase === "generating" && s.pending) void host.cancelGeneration(s.pending.requestId);
     dispatch({ type: "reset" }); setReplay(null); lessonSession.current = newId(); timings.current = [];
     setTimeout(() => instructionBox.current?.focus(), 0);
   };
   // Another lesson starts its own room and session; the loaded model and
   // saved records stay. Not while the robot is busy or a replay is shown.
-  const pickerLocked = busy || replay !== null;
+  const modelWorking = setup === "loading" || setup === "downloading" || setup === "warming";
+  const pickerLocked = busy || replay !== null || modelWorking;
   const selectLesson = (next: Lesson) => {
     if (next.info.id === lessonId || pickerLocked) return;
     dispatch({ type: "select", initial: next.info.create(), zoneDescriptions: next.info.zoneDescriptions });
@@ -282,7 +328,7 @@ export function App() {
     setTimeout(() => (met ? primary.current : instructionBox.current ?? primary.current)?.focus(), 0);
   };
 
-  const live = setup === "ready" && runtime !== null;
+  const live = setup === "ready" && runtime !== null && runtime.modelId === selectedId;
   const replayWorld = replay ? replayShown(replay) : null;
   const roomWorld = replayWorld ?? s.world;
   const replayFinished = replay !== null && finishedReplay(replay, settled);
@@ -290,15 +336,15 @@ export function App() {
   const replayLesson = replay ? savedLesson(replay.record.lessonId, replay.record.lessonVersion) : undefined;
   const view: Readonly<{ id: string; number: number | null; title: string; goal: string | null; card: Card | null; energy: number | null }> = replay
     ? { id: replay.record.lessonId, number: replayLesson?.number ?? null, title: replayLesson?.title ?? `Saved lesson “${replay.record.lessonId}”`,
-      goal: replay.record.version === 2 ? replay.record.goal : replayLesson?.goal ?? null,
-      card: replay.record.version === 2 ? replay.record.card : null, energy: replayLesson?.create().energy ?? null }
+      goal: replay.record.version !== 1 ? replay.record.goal : replayLesson?.goal ?? null,
+      card: replay.record.version !== 1 ? replay.record.card : null, energy: replayLesson?.create().energy ?? null }
     : { id: lesson.info.id, number: lesson.info.number, title: lesson.info.title, goal: lesson.info.goal, card: lesson.evaluator.card, energy: s.initial.energy };
   const lessonName = view.number === null ? view.title : `Lesson ${view.number}`;
   const zoneIds = Object.keys(roomWorld.zones).sort();
-  const route = replay ? replay.record.version === 2 ? replay.record.result.route : null : evaluation.route;
+  const route = replay ? replay.record.version !== 1 ? replay.record.result.route : null : evaluation.route;
   const detailReply = replay ? replay.record.reply : s.plan?.reply;
   const detailTranscript = replay ? replay.record.transcript : s.transcript;
-  const detailUnanswered = replay ? replay.record.version === 2 ? replay.record.unanswered : null : s.phase === "stopped" ? s.unanswered : null;
+  const detailUnanswered = replay ? replay.record.version !== 1 ? replay.record.unanswered : null : s.phase === "stopped" ? s.unanswered : null;
   const detailWorld = replay ? replay.record.startWorld : s.turnStart;
   const detailZones = replay ? replayLesson?.zoneDescriptions : s.zoneDescriptions;
   const detailPrompt = replay ? replay.record.promptVersion : PROMPT_VERSION;
@@ -330,6 +376,21 @@ export function App() {
   const pickerNote = replay ? "Leave the replay to change lessons." : busy ? "Stop the robot to change lessons."
     : "Changing lessons starts a fresh room.";
 
+  const mutatePairs = (change: (current: Comparisons) => Comparisons): Promise<void> => {
+    const nextWrite = pairWrites.current.catch(() => {}).then(async () => {
+      const next = change(pairsRef.current);
+      await stores.current("comparisons", next); pairsRef.current = next; setPairs(next);
+    });
+    pairWrites.current = nextWrite; return nextWrite;
+  };
+  const savePair = (pair: Comparison) => mutatePairs(current => addComparison(current, pair));
+  if (comparison && hostState) return <div className="app"><header className="topbar"><span className="brand">Tiny Robot</span><span>Comparison</span><span className="badge">{runtime ? hostState.catalog.find(m => m.id === runtime.modelId)?.name : "No model loaded"}</span></header>
+    <ComparisonPanel source={comparison.source} pair={comparison.pair} catalog={hostState.catalog} installed={hostState.installed}
+      runtime={runtime} runtimeBuild={hostState.runtimeBuild} reduced={reduced} canSave={pairs.pairs.length < 5} load={id => loadModel(id, true)} cancelLoad={async () => { if (loadOperation.current) await host.cancelLoad(loadOperation.current); }} onSave={savePair}
+      onClose={async () => { const state = await refresh(); setRuntime(state.runtime); setSetup(state.runtime ? "ready" : "choose");
+        if (state.runtime?.modelId !== selectedId && state.installed.includes(selectedId)) await loadModel(selectedId, true); setComparison(null);
+        setTimeout(() => (met ? primary.current : instructionBox.current ?? primary.current)?.focus(), 0); }} /></div>;
+
   return <div className="app">
     <header className="topbar">
       <span className="brand">Tiny Robot</span>
@@ -341,9 +402,13 @@ export function App() {
         <span className="lesson-title"><span className="lesson">{replay ? "Replay · " : ""}{view.number === null ? "" : `0${view.number} / `}{view.title}</span>
           <span id="lesson-note" className="lesson-note">{pickerNote}</span></span>
       </div>
-      <span className="badge">{replay ? `Replay · ${replay.record.model.name}` : runtime && model ? `${model.name} · ${runtime.backend === "vulkan" ? "Graphics card" : "Processor"} · ×${model.multiplier.toFixed(1)}` : "No model loaded"}</span>
+      <div className="model-toolbar"><span className="badge">{replay ? `Replay · ${replay.record.model.name}` : runtime && model ? `${model.name} · ${runtime.backend === "vulkan" ? "Graphics card" : "Processor"} · ×${model.multiplier.toFixed(1)}` : "No model loaded"}</span>
+        {isNative() && <button className="link" disabled={busy || replay !== null || modelWorking} onClick={() => setManage(x => !x)}>Models</button>}</div>
     </header>
     {notice && <p className="notice" role="status">{notice} <button className="link" onClick={() => setNotice(null)}>Dismiss</button></p>}
+    {manage && hostState && <ModelManager state={hostState} busy={busy || modelWorking} loading={setup === "loading"} download={download} error={setupError}
+      onUse={id => void loadModel(id)} onDownload={id => void startDownload(id)} onRemove={id => void removeModel(id)}
+      onCancel={() => { if (downloadOperation.current) void host.cancelDownload(downloadOperation.current); if (loadOperation.current) void host.cancelLoad(loadOperation.current); }} onClose={() => setManage(false)} />}
     <main className="play">
       <section className="stage" aria-label="Room view">
         <RoomView world={roomWorld} animate={replay !== null || s.phase === "executing" || s.phase === "finished" || s.phase === "stopped"}
@@ -401,7 +466,7 @@ export function App() {
           </div>
           <p className="hint">Replaying saved actions on this computer. No model request is sent.</p>
         </> : setup !== "ready" ? <SetupPanel setup={setup} model={model} installed={!!model && !!hostState?.installed.includes(model.id)} download={download}
-          error={setupError} onDownload={startDownload} onCancel={() => void host.cancelDownload()} onLoad={() => model && void loadModel(model.id)} primary={primary} />
+          error={setupError} onDownload={() => void startDownload()} onCancel={() => { if (downloadOperation.current) void host.cancelDownload(downloadOperation.current); if (loadOperation.current) void host.cancelLoad(loadOperation.current); }} onLoad={() => model && void loadModel(model.id)} primary={primary} />
         : s.phase === "clarifying" && s.question ? <>
           <div className="prompt-row">
             <label className="field">
@@ -469,11 +534,17 @@ export function App() {
             const info = savedLesson(t.lessonId, t.lessonVersion);
             return <li key={t.id}>
               <span>{info ? `Lesson ${info.number}` : "Unknown lesson"} · turn {t.turn}: “{t.instruction.slice(0, 60)}”{t.met ? ` · goal met, ${t.score}`
-                : t.version === 2 && t.result.route === "missed" && t.result.delivered ? " · route constraint missed" : ""}
+                : t.version !== 1 && t.result.route === "missed" && t.result.delivered ? " · route constraint missed" : ""}
                 {supportedTurn(t) ? "" : " · limited details in this build"}</span>
-              <button className="link" disabled={busy || replayFrames(t) === null} onClick={() => startReplay(t)}>Replay</button>
+              <div className="controls"><button className="link" disabled={busy || modelWorking || replayFrames(t) === null} onClick={() => startReplay(t)}>Replay</button>
+                <button className="link" disabled={busy || modelWorking || replay !== null || !comparable(t)} onClick={() => { if (comparable(t)) setComparison({ source: t }); }}>Compare</button></div>
             </li>;
           })}</ul>}
+        <p className="fine">Older turns replay as before. Exact comparison needs a new turn with recorded model settings.</p>
+        <h2>Saved comparisons · {pairs.pairs.length} / 5</h2>
+        {pairs.pairs.length === 0 ? <p>Choose Compare on a new saved turn. Pairs stay after recent history is trimmed or a model is removed.</p> : <ul className="turns">{pairs.pairs.map(pair => <li key={pair.id}><span>{pair.mode === "prompt" ? "Wording" : "Model"} · {pair.a.model.name} / {pair.b.model.name}</span><div className="controls">
+          <button className="link" disabled={busy || modelWorking || replay !== null} onClick={() => setComparison({ source: pair.a, pair })}>Open pair</button>
+          <button className="link" disabled={busy || modelWorking} onClick={() => { void mutatePairs(current => ({ version: 1, pairs: current.pairs.filter(x => x.id !== pair.id) })).catch(e => setNotice(String(e))); }}>Delete pair</button></div></li>)}</ul>}
         <label className="toggle"><input type="checkbox" checked={reduced} onChange={e => setReduced(e.target.checked)} />Reduce motion</label>
         {model && <p className="fine">{model.name} · {model.license} · {model.source}. Runtime llama.cpp {hostState?.runtimeBuild}.
           {runtime?.fallbackReason ? ` Using the processor because the graphics card runtime failed: ${runtime.fallbackReason}` : ""}</p>}
@@ -489,7 +560,7 @@ function SetupPanel(props: Readonly<{
   const { setup, model, download, error } = props;
   if (setup === "browser") return <p className="hint">Live models run only in the Tiny Robot desktop app. This browser view shows the room.</p>;
   if (setup === "checking" || !model) return <p className="hint" role="status">Checking installed models…</p>;
-  if (setup === "loading" || setup === "warming") return <p className="hint" role="status">{setup === "loading" ? `Starting ${model.name}…` : "Getting the robot ready…"}</p>;
+  if (setup === "loading" || setup === "warming") return <div className="operation-status"><p className="hint" role="status">Starting model…</p><button className="secondary" onClick={props.onCancel}>Cancel loading</button></div>;
   const pct = download ? Math.floor(download.received / download.total * 100) : 0;
   return <div className="setup">
     <div className="model-card">

@@ -128,3 +128,26 @@ async fn fetch(app: &AppHandle, http: &reqwest::Client, partial: &Path, model: &
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn removal_is_scoped_to_the_catalog_model_and_keeps_saved_records() {
+        let root = std::env::temp_dir().join(format!("tiny-robot-remove-{}-{}", std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        std::fs::create_dir(&root).unwrap();
+        let model = &crate::catalog::CATALOG[0];
+        let weights = super::model_path(&root, model);
+        let marker = super::marker_path(&root, model);
+        std::fs::write(&weights, b"test weights").unwrap();
+        std::fs::write(&marker, model.sha256).unwrap();
+        let saved = root.join("comparisons.json");
+        std::fs::write(&saved, b"saved pair").unwrap();
+        super::remove(&root, model).unwrap();
+        super::remove(&root, model).unwrap();
+        assert!(!weights.exists() && !marker.exists());
+        assert_eq!(std::fs::read(&saved).unwrap(), b"saved pair");
+        std::fs::remove_file(saved).unwrap();
+        std::fs::remove_dir(root).unwrap();
+    }
+}

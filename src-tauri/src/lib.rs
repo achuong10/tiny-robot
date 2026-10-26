@@ -1,10 +1,12 @@
 mod catalog;
 mod download;
 mod job;
+mod operations;
 mod runtime;
 mod store;
 
 use catalog::Model;
+use operations::{Kind, Operations};
 use runtime::{GenerateResult, Message, Runtime, RuntimeInfo};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -26,8 +28,7 @@ struct Host {
     downloads: reqwest::Client,
     loopback: reqwest::Client,
     runtime: tokio::sync::Mutex<Option<Runtime>>,
-    download: Mutex<Option<CancellationToken>>,
-    generation: Mutex<Option<CancellationToken>>,
+    operations: Operations,
     shutdown: CancellationToken,
     store: Mutex<()>,
 }
@@ -60,35 +61,28 @@ async fn host_state(host: State<'_, Host>) -> Result<HostState, String> {
 }
 
 #[tauri::command]
-async fn download_model(app: tauri::AppHandle, host: State<'_, Host>, id: String) -> Result<(), String> {
+async fn download_model(app: tauri::AppHandle, host: State<'_, Host>, id: String, operation_id: String) -> Result<(), String> {
     let model = model(&id)?;
-    let token = {
-        let mut slot = host.download.lock().unwrap();
-        if slot.is_some() {
-            return Err("A download is already running.".into());
-        }
-        let token = CancellationToken::new();
-        *slot = Some(token.clone());
-        token
-    };
-    let result = download::download(&app, &host.downloads, &host.models(), model, token).await;
-    *host.download.lock().unwrap() = None;
-    result
+    let operation = host.operations.begin(Kind::Download, &operation_id)?;
+    if download::installed(&host.models(), model) { return Ok(()); }
+    download::download(&app, &host.downloads, &host.models(), model, operation.cancel.clone()).await
 }
 
 #[tauri::command]
-fn cancel_download(host: State<'_, Host>) {
-    if let Some(token) = host.download.lock().unwrap().as_ref() {
-        token.cancel();
-    }
+fn cancel_download(host: State<'_, Host>, operation_id: String) {
+    host.operations.cancel(Kind::Download, &operation_id);
 }
+
+#[tauri::command]
+fn cancel_load(host: State<'_, Host>, operation_id: String) { host.operations.cancel(Kind::Load, &operation_id); }
 
 #[tauri::command]
 async fn remove_model(host: State<'_, Host>, id: String) -> Result<(), String> {
     let model = model(&id)?;
-    let mut runtime = host.runtime.lock().await;
+    let _operation = host.operations.begin(Kind::Remove, &id)?;
+    let runtime = host.runtime.lock().await;
     if runtime.as_ref().is_some_and(|r| r.info.model_id == model.id) {
-        if let Some(r) = runtime.take() { r.stop().await; }
+        return Err("Unload this model before removing it.".into());
     }
     download::remove(&host.models(), model)
 }
@@ -96,24 +90,26 @@ async fn remove_model(host: State<'_, Host>, id: String) -> Result<(), String> {
 // Vulkan first; the CPU runtime is the fallback when Vulkan fails to load or
 // pass the readiness check (Alex, October 24).
 #[tauri::command]
-async fn load_model(host: State<'_, Host>, id: String) -> Result<RuntimeInfo, String> {
+async fn load_model(host: State<'_, Host>, id: String, operation_id: String) -> Result<RuntimeInfo, String> {
     let model = model(&id)?;
+    let operation = host.operations.begin(Kind::Load, &operation_id)?;
     let models = host.models();
-    if !download::installed(&models, model) {
-        return Err("This model is not installed and verified.".into());
-    }
     let mut slot = host.runtime.lock().await;
     if let Some(old) = slot.take() {
         old.stop().await;
     }
+    if !download::installed(&models, model) {
+        return Err("This model is not installed and verified.".into());
+    }
     let path = download::model_path(&models, model);
     let runtimes = host.resources.join("runtime");
     let start = async {
-      let vulkan = runtime::start(&host.job, &runtimes.join("vulkan"), &path, model, "vulkan", &host.loopback).await;
+      let vulkan = runtime::start(&host.job, &runtimes.join("vulkan"), &path, model, "vulkan", &host.loopback, operation.cancel.clone()).await;
       Ok::<Runtime, String>(match vulkan {
         Ok(r) => r,
+        Err(_) if operation.cancel.is_cancelled() => return Err("Model loading cancelled.".into()),
         Err(reason) => {
-            let mut r = runtime::start(&host.job, &runtimes.join("cpu"), &path, model, "cpu", &host.loopback).await
+            let mut r = runtime::start(&host.job, &runtimes.join("cpu"), &path, model, "cpu", &host.loopback, operation.cancel.clone()).await
                 .map_err(|e| format!("{e} (Vulkan also failed: {reason})"))?;
             r.info.fallback_reason = Some(reason);
             r
@@ -127,6 +123,10 @@ async fn load_model(host: State<'_, Host>, id: String) -> Result<RuntimeInfo, St
         _ = host.shutdown.cancelled() => return Err("The app is closing.".into()),
         result = start => result?,
     };
+    if operation.cancel.is_cancelled() {
+        started.stop().await;
+        return Err("Model loading cancelled.".into());
+    }
     let info = started.info.clone();
     *slot = Some(started);
     Ok(info)
@@ -134,9 +134,7 @@ async fn load_model(host: State<'_, Host>, id: String) -> Result<RuntimeInfo, St
 
 #[tauri::command]
 async fn unload_model(host: State<'_, Host>) -> Result<(), String> {
-    if let Some(token) = host.generation.lock().unwrap().as_ref() {
-        token.cancel();
-    }
+    let _operation = host.operations.begin(Kind::Unload, "unload")?;
     if let Some(r) = host.runtime.lock().await.take() {
         r.stop().await;
     }
@@ -146,6 +144,7 @@ async fn unload_model(host: State<'_, Host>) -> Result<(), String> {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct GenerateRequest {
+    request_id: String,
     session_id: String,
     messages: Vec<Message>,
     grammar: String,
@@ -169,6 +168,7 @@ fn validate(request: &GenerateRequest) -> Result<(), String> {
 #[tauri::command]
 async fn generate(host: State<'_, Host>, request: GenerateRequest) -> Result<GenerateResult, String> {
     validate(&request)?;
+    let operation = host.operations.begin(Kind::Generate, &request.request_id)?;
     let (port, key, model) = {
         let runtime = host.runtime.lock().await;
         let r = runtime.as_ref().ok_or("No model is ready.")?;
@@ -177,31 +177,19 @@ async fn generate(host: State<'_, Host>, request: GenerateRequest) -> Result<Gen
         }
         (r.port, r.key.clone(), model(&r.info.model_id)?)
     };
-    let token = {
-        let mut slot = host.generation.lock().unwrap();
-        if slot.is_some() {
-            return Err("Another reply is still being generated.".into());
-        }
-        let token = CancellationToken::new();
-        *slot = Some(token.clone());
-        token
-    };
-    let result = runtime::generate(port, &key, &host.loopback, model, &request.messages, &request.grammar, request.max_output_tokens, token).await;
+    let result = runtime::generate(port, &key, &host.loopback, model, &request.messages, &request.grammar, request.max_output_tokens, operation.cancel.clone()).await;
     // A stopped request must actually stop decoding; otherwise restart is the only safe state.
     if result.status != "ok" && !runtime::slot_idle(port, &key, &host.loopback).await {
         if let Some(r) = host.runtime.lock().await.take() {
             r.stop().await;
         }
     }
-    *host.generation.lock().unwrap() = None;
     Ok(result)
 }
 
 #[tauri::command]
-fn cancel_generation(host: State<'_, Host>) {
-    if let Some(token) = host.generation.lock().unwrap().as_ref() {
-        token.cancel();
-    }
+fn cancel_generation(host: State<'_, Host>, request_id: String) {
+    host.operations.cancel(Kind::Generate, &request_id);
 }
 
 #[tauri::command]
@@ -239,12 +227,12 @@ pub fn run() {
             app.manage(Host {
                 data, local, resources, job: job::Job::new().ok_or("could not create the runtime job object")?,
                 downloads: download::client(), loopback: runtime::local_client(),
-                runtime: tokio::sync::Mutex::new(None), download: Mutex::new(None), generation: Mutex::new(None), shutdown: CancellationToken::new(), store: Mutex::new(()),
+                runtime: tokio::sync::Mutex::new(None), operations: Operations::default(), shutdown: CancellationToken::new(), store: Mutex::new(()),
             });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            host_state, download_model, cancel_download, remove_model, load_model, unload_model,
+            host_state, download_model, cancel_download, cancel_load, remove_model, load_model, unload_model,
             generate, cancel_generation, read_store, write_store
         ])
         .build(tauri::generate_context!())
@@ -253,12 +241,7 @@ pub fn run() {
         if let RunEvent::Exit = event {
             let host = app.state::<Host>();
             host.shutdown.cancel();
-            if let Some(token) = host.generation.lock().unwrap().as_ref() {
-                token.cancel();
-            }
-            if let Some(token) = host.download.lock().unwrap().as_ref() {
-                token.cancel();
-            }
+            host.operations.cancel_all();
             if let Err(reason) = host.job.terminate() {
                 eprintln!("Runtime shutdown: {reason}");
             }

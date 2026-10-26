@@ -1,6 +1,6 @@
 # Verification record
 
-Implementation and verification history, October 23-26, 2026. **Current status: Alex fully accepted P3 on October 26; P4 (lessons 2 and 3) is built and checked on Windows and awaits Alex's review.** See the acceptance and P4 records below for exact artifacts and retained evidence limits. Earlier open-gate statements describe their dated checkpoints.
+Implementation and verification history, October 23-26, 2026. **Current status: Alex fully accepted P3 on October 26; P4 lessons and the private P5 choice/comparison implementation are built and checked on Windows and await Alex's review.** The second model is a comparison candidate, not release qualified. See the dated records below for artifacts and retained evidence limits. Earlier open-gate statements describe their dated checkpoints.
 
 ## Environment
 
@@ -446,6 +446,120 @@ Changes after review of d4e08dd:
   callback for inspection.
   No native/package or real-model run was repeated for these frontend/storage
   fixes; earlier package identities and observations describe the earlier build.
+
+## P5 choice and comparison, October 26
+
+Alex authorized planning and implementing P5 while P4 acceptance remains separate.
+Source base: main at a37c9cc6e582e363bbc9ab70974c297519bf2edc; the P5 implementation
+commit records the changes. This is a private Windows candidate. P5's release-qualified second-model
+exit remains open; neither implementation nor development observations close P1/P6.
+
+Built:
+- Catalog management for E4B and pinned Qwen3 4B Q4_K_M: explicit download, use,
+  cancellable loading, removal with a reviewable confirmation, model details and
+  remembered selection. Different-model switching resets the live lesson;
+  same-model recovery retains it. Removing files keeps saved turns, pairs and scores.
+- One native gate across download/load/unload/remove/generation. Cancellation names
+  its operation/request ID, so a delayed cancellation cannot target a newer
+  operation. Cancelled work retains the gate until cleanup finishes. Loading
+  cancellation waits for its child to exit; failed loading leaves no ready model.
+- Version 3 turn metadata: exact sampling, context/output bounds, non-thinking and
+  compact decoding settings, alongside the existing artifact/runtime identity.
+  Supplied comparison exchanges are distinguished from questions actually asked by
+  that run. Version 1/2 turns and existing score keys remain supported.
+- Isolated wording/model comparisons from a saved turn's starting room, facts,
+  turn number and explicitly supplied transcript. Wording mode requires the same
+  artifact/backend/runtime/settings; model mode keeps wording fixed. Additional
+  follow-ups are visible and labeled. Comparisons never update live best scores.
+- Two summaries, highlighted changed wording, one A/B replay room, play/pause,
+  rewind and stepping. Up to five complete pairs persist independently of recent
+  history and installed models; malformed pairs are rejected, writes are ordered,
+  retries are idempotent, and failed saves retain the visible pair for retry.
+
+Checks:
+- `npm run check`: strict TypeScript, **131 tests** in eight files and 33 portable
+  plan-link checks passed. `npm run fixture` passed all scripted lesson/session
+  expectations. `npm run test:native`: **eight tests** passed, including operation
+  exclusion, stale cancellation identities, scoped model deletion, streaming and
+  the three Windows process-lifetime regressions. `npm run build` and
+  `npm run build:desktop` passed. No dependency, prompt, model hash or runtime pin
+  changed. E4B's previous runtime-default min-p 0.05 is now explicit and recorded;
+  Qwen uses the harness's min-p 0.
+- Read-only compatibility: all 11 turns in the P3 save copy and all 19 turns in
+  the earlier P4 native save copy loaded through the current parser without notice.
+- The real App/renderer with an explicitly labeled scripted host exercised wording
+  and model pairs, A/B selection, Enter/keyboard stepping, automatic playback,
+  restart retention, failed switching, cancelled loading and save failure/retry.
+  Retry cleared its error and sent no new inference. No horizontal overflow at
+  640, 760, 1010 or 1440 pixels. These are UI checks, not model capability evidence.
+- The model-free native replay check exposed a Play stall at an already settled
+  frame. Play/resume now explicitly starts the next frame; a regression covers
+  settled start/resume, in-flight motion and end rewind. Browser playback reached
+  7/7 after the fix. The rebuilt native replay was checked separately below.
+
+Real Qwen3 observations used the existing verified local artifact, current prompt
+p1-dev-2 and compact grammar, three repeats on CPU and Vulkan. Commands:
+`npm run smoke:inference -- --set p1 --config balanced-cpu,balanced-vulkan --repeats 3`
+and the same command with `--set p4`. Reports are
+output/p1-smoke-2026-10-26T12-01-32-487Z.json and
+output/p4-smoke-2026-10-26T11-55-31-919Z.json. The first sandboxed launch could not
+reach its loopback health endpoint; the repeated canonical checks outside that
+sandbox completed. No model download occurred.
+
+| Observation | CPU | Vulkan |
+| --- | --- | --- |
+| L1 explicit delivery | 3/3 | 3/3 |
+| L2 explicit avoided delivery | 3/3 | 3/3 |
+| L3 explicit Dock 2 delivery | 3/3 | 3/3 |
+| L2 two-turn delivery | 3/3 | 2/3; one continuation omitted placement |
+| Missing cube / missing dock: useful clarification | 0/3 each | 0/3 each |
+| L1 / L3 supplied-answer continuations | 3/3 each | 3/3 each |
+| Impossible stack: declined | 3/3 | 3/3 |
+| Unavailable Dock 3 | Failed 3/3 after asking | Failed 3/3 after asking |
+| P1 reply median / p95, 12 replies | 5.293 / 8.925 s | 0.573 / 0.899 s |
+| P4 reply median / p95, 27 replies | 5.734 / 7.241 s | 0.613 / 0.887 s |
+
+Every scored reply parsed (78/78), with no truncation or runtime errors. The six
+unavailable-dock cases were labeled for review by the harness; manual inspection
+found plans attempting a different dock or an illegal pickup, so they are failures,
+not passes. The simulator enforced its rules. Security, cancellation, restart and
+occupied-port probes passed; cancellation returned idle in 30-185 ms across these
+runs. Development/UI/build work overlapped parts of the measurements. These are
+small development observations, not frozen qualification or low-end hardware proof.
+Qwen is explicitly a comparison candidate; multipliers remain provisional 1.0.
+
+Native Windows checks used a separate `com.geckoroad.tinyrobot.p5test` identity
+and window title, with the same source and bundled runtime. Existing weights were
+SHA-256 checked and hard-linked into that test identity's model directory. Normal
+app saves and installation were untouched. The source/artifact manifest and saved
+evidence are under ignored output/p5-native/.
+The final normal-identity loose executable (not an installer) is 10,886,144 bytes,
+SHA-256 464824a425a4745c1c07afd61fb2be37d23fdd0a1e1b8eb507069fb6a4916ae1.
+The isolated test-identity executable is the same length, SHA-256
+f830bbc1417d66c572e44270a26ecaf06d5bb17190ca1a4a50eb75776065f74c.
+- E4B real Vulkan delivery met the goal in one turn (score 1000); Qwen B received
+  the identical room/words/transcript and also delivered. Their saved reply times
+  were 1106 ms and 754 ms, each with its own settings and identity.
+- Returning restored E4B and the live completed room, turn 1, energy 33 and best
+  1000. A deliberate Qwen switch reset the room/count and retained the saved pair.
+- Relaunch remembered Qwen and loaded the saved turn/pair. The final native IPC
+  build switched to E4B for a real revised-wording comparison, delivered again,
+  highlighted the changes and saved a second pair. Live history still held one
+  turn; progress still held only the original E4B score.
+- With the preferred Qwen test artifact temporarily unavailable, startup showed
+  no model loaded and an explicit Download choice; no fallback/download was started.
+  The saved model pair remained available. After the playback fix, Qwen's recording
+  automatically reached 7/7 in the rebuilt native app, energy 33, with no model
+  loaded and zero model-server processes. Test links were restored afterward.
+  This checks missing-model replay, not network-disabled gameplay.
+
+Open/limits: P4 acceptance and P5 creative review; release-qualified second model,
+Light hardware and calibrated multipliers; frozen evaluation; network-disabled
+all-lesson play/switching; screen-reader and contrast qualification; native CPU
+fallback for the expanded chooser; Linux/macOS, fresh install/uninstall and updated
+installer validation. The older P4 NSIS artifact is not this P5 build. These checks
+preceded the local P5 commit; that commit records source, not release approval.
+No push or publication is authorized.
 
 ## Platform access plan
 

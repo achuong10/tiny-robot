@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { createAttempt, reduce } from "../src/application/attempt.ts";
 import { runPlan } from "../src/domain/world.ts";
 import { createFirstRoom, scriptedDelivery } from "../src/lessons/first-room.ts";
 import { createStripRoom, stripDelivery } from "../src/lessons/marked-strip.ts";
 import { cardDelivery, createCardRoom } from "../src/lessons/task-card.ts";
 import { MOTION, depth, layoutKey, poseAt, restPose, stepBetween, timing } from "../src/rendering/motion.ts";
+import { LESSONS } from "../src/lessons/registry.ts";
+import { turnControls } from "../src/ui/turn-controls.ts";
 
 const room = createFirstRoom();
 const deliveries = ["cube-a", "cube-b"].map(id => ({ id, frames: runPlan(room, scriptedDelivery(id)).frames }));
@@ -78,5 +81,42 @@ describe("room layouts", () => {
     expect(new Set(keys).size).toBe(3);
     // A switch is never read as one animatable step.
     expect(stepBetween(createFirstRoom(), createCardRoom())).toBeNull();
+  });
+});
+
+describe("turn presentation boundary", () => {
+  it("keeps turn-replacing controls locked through the final animation of every lesson", () => {
+    const plans = [scriptedDelivery("cube-a"), stripDelivery(false), cardDelivery("dock-2")];
+    for (const [i, lesson] of LESSONS.entries()) {
+      let s = createAttempt(lesson.info.create(), lesson.info.zoneDescriptions, "fixture");
+      expect(turnControls(s, s.world).busy).toBe(false);
+      s = reduce(s, { type: "run", instruction: "Deliver A.", requestId: "r1" });
+      expect(turnControls(s, s.world).busy).toBe(true);
+      s = reduce(s, { type: "reply", ticket: s.pending!, raw: JSON.stringify({ kind: "plan", interpretation: "Deliver A.", actions: plans[i] }) });
+      let settled = s.world;
+      while (s.phase === "executing") {
+        settled = s.world;
+        s = reduce(s, { type: "advance" });
+        expect(turnControls(s, settled).busy).toBe(true);
+      }
+      expect(s.phase).toBe("finished");
+      expect(turnControls(s, settled).settling).toBe(true);
+      // Even an equal clone is a stale callback; only this world's settle unlocks.
+      expect(turnControls(s, { ...s.world }).busy).toBe(true);
+      expect(turnControls(s, s.world)).toEqual({ busy: false, settling: false });
+    }
+  });
+  it("waits for a stopped microstep to settle, but unlocks a stopped question immediately", () => {
+    let s = createAttempt(room, {}, "fixture");
+    s = reduce(s, { type: "run", instruction: "Deliver A.", requestId: "r1" });
+    const pending = s;
+    s = reduce(s, { type: "reply", ticket: s.pending!, raw: JSON.stringify({ kind: "plan", interpretation: "Deliver A.", actions: scriptedDelivery("cube-a") }) });
+    const settled = s.world;
+    s = reduce(reduce(s, { type: "advance" }), { type: "stop" });
+    expect(turnControls(s, settled)).toEqual({ busy: true, settling: true });
+    expect(turnControls(s, s.world)).toEqual({ busy: false, settling: false });
+    const question = reduce(pending, { type: "reply", ticket: pending.pending!, raw: JSON.stringify({ kind: "clarify", question: "Which cube?", optionIds: [] }) });
+    const stopped = reduce(question, { type: "stop" });
+    expect(turnControls(stopped, stopped.world)).toEqual({ busy: false, settling: false });
   });
 });

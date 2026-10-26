@@ -9,7 +9,7 @@ import { PROTOCOL_VERSION } from "../src/inference/contract.ts";
 import { PROMPT_VERSION } from "../src/inference/request.ts";
 import { addTurn, emptyProgress, emptySessions, evidenceTurn, KEEP_TURNS, parseProgress, parseSessions, PROGRESS_VERSION, recordBest, replayAdvance,
   replayFinished, replayFrames, replayWorld, sameRequestContract, supportedTurn } from "../src/storage/records.ts";
-import type { LegacyTurn, Replay } from "../src/storage/records.ts";
+import type { EvidenceTurn, LegacyTurn, Replay } from "../src/storage/records.ts";
 
 const room = createFirstRoom();
 const actions = scriptedDelivery("cube-a");
@@ -180,11 +180,61 @@ describe("session evidence records", () => {
       expect(load(bad).value.turns, key).toEqual([]);
     }
   });
+  it("rejects a hidden strip crossing even when the supplied facts and score agree", () => {
+    const t = played(markedStrip, [crossing]);
+    const hidden: EvidenceTurn = { ...t,
+      frames: t.frames.filter(f => !(f.world.zones["marked-strip"] ?? []).some(c => c.x === f.world.robot.x && c.y === f.world.robot.y)),
+      factsAfter: { ...t.factsAfter, enteredZoneIds: [] }, result: { ...t.result, route: "kept" }, met: true, score: 1000 };
+    expect(hidden.frames).toHaveLength(t.frames.length - 1);
+    expect(replayFrames(hidden)).toBeNull();
+    const loaded = load(hidden, t);
+    expect(loaded.value.turns).toEqual([t]);
+    expect(loaded.notice).toContain("invalid");
+  });
+  it("rejects altered steps and incomplete finished plans before displaying their results", () => {
+    const t = played(markedStrip, [careful]);
+    const first = t.frames[0]!;
+    for (const bad of [
+      { ...t, frames: t.frames.map((f, i) => i === 1 ? { ...f, world: { ...f.world, energy: 99 } } : f) },
+      { ...t, frames: [first, ...t.frames] },
+      { ...t, frames: [...t.frames].reverse() },
+      // Facts and evaluation agree with this prefix, but an executed turn must include the whole plan.
+      { ...t, frames: t.frames.slice(0, 1), result: { ...t.result, delivered: false }, met: false, score: null },
+      { ...t, outcome: { kind: "executed", error: "Out of energy." } },
+      { ...t, reply: null, outcome: { kind: "runtime_error", message: "Failed." } },
+      { ...t, outcome: { kind: "stopped", by: "timeout" } },
+      { ...t, outcome: { kind: "stopped", by: "player" }, unanswered: { question: "Which dock?", optionIds: [] } },
+    ]) {
+      expect(load(bad, t).value.turns).toEqual([t]);
+    }
+  });
+  it("retains every valid stopped prefix and finished plans that cannot take a step", () => {
+    const completed = played(markedStrip, [crossing]);
+    for (let n = 0; n < completed.frames.length; n++) {
+      const stopped = played(markedStrip, [crossing], n);
+      expect(load(stopped).value.turns).toEqual([stopped]);
+    }
+    for (const raw of [
+      planOf({ kind: "place", destinationId: "dock-1" }),
+      // Already beside A: a valid move can complete without changing the room.
+      planOf({ kind: "move_to", targetId: "cube-a", avoidZoneIds: [] }),
+      JSON.stringify({ kind: "cannot_complete", reason: "No destination provided." }),
+    ]) {
+      const t = played(markedStrip, [raw]);
+      expect(t.frames).toHaveLength(0);
+      expect(load(t).value.turns).toEqual([t]);
+    }
+  });
   it("keeps turns from unknown lessons or evaluators with an explicit limit", () => {
     const t = played(markedStrip, [crossing]);
     const unknown = { ...t, id: "u1", lessonId: "future-room", lessonVersion: 4, evaluator: { id: "future-rule", version: 2 } };
     expect(load(unknown).value.turns).toEqual([unknown]);
     expect(supportedTurn(unknown)).toBe(false);
+    // A familiar evaluator does not make an unfamiliar lesson version supported.
+    for (const limited of [{ ...t, lessonVersion: 2 }, { ...t, lessonId: "future-room" }]) {
+      expect(load(limited).value.turns).toEqual([limited]);
+      expect(supportedTurn(limited)).toBe(false);
+    }
     expect(supportedTurn(record({ lessonId: "future-room" }))).toBe(false);
     // Its transition is still checked against its own trace.
     expect(load({ ...unknown, factsAfter: t.factsBefore }).value.turns).toEqual([]);

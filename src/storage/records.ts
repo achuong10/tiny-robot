@@ -108,6 +108,17 @@ const facts = (v: unknown, zones: readonly string[]): v is SessionFacts => objec
   ids(v.enteredZoneIds, zones) && ids(v.avoidRequestedZoneIds, zones) && typeof v.asked === "boolean";
 const sameFacts = (a: SessionFacts, b: SessionFacts): boolean => JSON.stringify(a) === JSON.stringify(b);
 
+// Finished plans own the complete simulation result. Only a player-stopped
+// plan may retain a prefix; inference failures cannot have committed frames.
+function validTrace(t: TurnBase): boolean {
+  if (t.reply?.kind !== "plan") return t.frames.length === 0 && t.outcome.kind !== "executed";
+  const result = runPlan(t.startWorld, t.reply.actions);
+  if (t.outcome.kind === "executed")
+    return t.outcome.error === result.error && JSON.stringify(t.frames) === JSON.stringify(result.frames);
+  return t.outcome.kind === "stopped" && t.outcome.by === "player" &&
+    JSON.stringify(t.frames) === JSON.stringify(result.frames.slice(0, t.frames.length));
+}
+
 // Version 2 evidence must be the transition its own trace implies: the
 // starting facts plus the committed frames, accepted plan and question use.
 // A known evaluator must also reproduce the saved results from the saved card.
@@ -121,7 +132,8 @@ function evidence(v: TurnBase & Record<string, unknown>): boolean {
       !object(r) || typeof r.delivered !== "boolean" || typeof r.asked !== "boolean" ||
       !(r.route === null || r.route === "kept" || r.route === "missed")) return false;
   // Only a turn stopped while the robot waited for a reply leaves a question unanswered.
-  if (q !== null && v.outcome.kind !== "stopped") return false;
+  if (q !== null && (v.outcome.kind !== "stopped" || v.outcome.by !== "player" || v.reply !== null)) return false;
+  if (!validTrace(v)) return false;
   const asked = v.transcript.length > 0 || q !== null;
   if (!sameFacts(turnFacts(v.factsBefore, v.startWorld, v.frames, v.reply, asked), v.factsAfter) || r.asked !== v.factsAfter.asked) return false;
   // A lesson this build knows is judged only by its own evaluator.
@@ -142,7 +154,9 @@ function turn(v: unknown): v is TurnRecord {
 // Whether this build can explain a saved turn with its own lesson and evaluator.
 export const supportedTurn = (t: TurnRecord): boolean => t.version === 1
   ? t.lessonId === "first-room" && t.lessonVersion === 1
-  : savedEvaluator(t.evaluator.id, t.evaluator.version, t.card) !== undefined;
+  : LESSONS.some(l => l.info.id === t.lessonId && l.info.version === t.lessonVersion &&
+      l.evaluator.id === t.evaluator.id && l.evaluator.version === t.evaluator.version) &&
+    savedEvaluator(t.evaluator.id, t.evaluator.version, t.card) !== undefined;
 
 function best(v: unknown): v is Best {
   return object(v) && integer(v.score) && integer(v.turns) && v.turns > 0 && text(v.at) && Number.isFinite(Date.parse(v.at));

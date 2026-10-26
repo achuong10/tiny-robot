@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 import { compactGrammar, LIMITS, parseReply, replySchema } from "../src/inference/contract.ts";
 import { buildRequest, RULES } from "../src/inference/request.ts";
 import { observe } from "../src/lessons/observation.ts";
+import { createAttempt, pendingRequest, reduce } from "../src/application/attempt.ts";
 import { createFirstRoom } from "../src/lessons/first-room.ts";
+import type { Lesson } from "../src/lessons/lesson.ts";
+import { createStripRoom, STRIP_LESSON } from "../src/lessons/marked-strip.ts";
+import { CARD_LESSON, cardLesson, createCardRoom, taskCard } from "../src/lessons/task-card.ts";
 
 const observation = observe(createFirstRoom(), {});
 const parse = (value: unknown) => parseReply(typeof value === "string" ? value : JSON.stringify(value), observation);
@@ -123,5 +127,46 @@ describe("request builder", () => {
     expect(buildRequest({ observation, instruction: " ", transcript: [] }).ok).toBe(false);
     expect(buildRequest({ observation, instruction: "x".repeat(LIMITS.instruction + 1), transcript: [] }).ok).toBe(false);
     expect(buildRequest({ observation, instruction: "Go", transcript: Array(LIMITS.rounds + 1).fill(exchange) }).ok).toBe(false);
+  });
+});
+
+describe("lesson 2 and 3 requests", () => {
+  it("sends lesson 2 exactly its allowlisted room, with a neutral strip description", () => {
+    const o = observe(createStripRoom(), STRIP_LESSON.zoneDescriptions);
+    expect(o).toEqual({
+      gridSize: 6, robot: { cell: { x: 0, y: 2 }, holding: null }, energy: 40,
+      cubes: [{ id: "cube-a", label: "Red cube A", cell: { x: 1, y: 2 } }],
+      docks: [{ id: "dock-1", label: "Dock 1", cell: { x: 5, y: 2 }, empty: true }],
+      walls: [],
+      zones: [{ id: "marked-strip", description: "Marked floor cells. The robot can drive across them.",
+        cells: [{ x: 2, y: 1 }, { x: 2, y: 2 }, { x: 2, y: 3 }, { x: 2, y: 4 }] }],
+    });
+    const serialized = JSON.stringify(buildRequest({ observation: o, instruction: STRIP_LESSON.suggestion, transcript: [] })).toLowerCase();
+    for (const leak of ["avoid the", "never enter", "without entering", "must not", "forbidden", "constraint", "goal"])
+      expect(serialized).not.toContain(leak);
+    expect(JSON.stringify(replySchema(o))).toContain('"avoidZoneIds":{"type":"array","items":{"type":"string","enum":["marked-strip"]},"maxItems":1,"uniqueItems":true}');
+  });
+  it("sends lesson 3 both docks in a fixed order and no card", () => {
+    const o = observe(createCardRoom(), CARD_LESSON.zoneDescriptions);
+    expect(o).toEqual({
+      gridSize: 6, robot: { cell: { x: 1, y: 1 }, holding: null }, energy: 40,
+      cubes: [{ id: "cube-a", label: "Red cube A", cell: { x: 2, y: 2 } }],
+      docks: [{ id: "dock-1", label: "Dock 1", cell: { x: 0, y: 4 }, empty: true }, { id: "dock-2", label: "Dock 2", cell: { x: 4, y: 4 }, empty: true }],
+      walls: [], zones: [],
+    });
+  });
+  it("builds identical requests, grammar and transcripts whichever private card is selected", () => {
+    const run = (lesson: Lesson) => {
+      let s = createAttempt(lesson.info.create(), lesson.info.zoneDescriptions, "m1");
+      s = reduce(s, { type: "run", instruction: CARD_LESSON.suggestion, requestId: "r1" });
+      const first = pendingRequest(s);
+      s = reduce(s, { type: "reply", ticket: s.pending!, raw: JSON.stringify({ kind: "clarify", question: "Which dock?", optionIds: ["dock-1", "dock-2"] }) });
+      s = reduce(s, { type: "answer", text: "Dock 2", requestId: "r2" });
+      return JSON.stringify([first, pendingRequest(s)]);
+    };
+    const withDock2 = run(taskCard), withDock1 = run(cardLesson({ dockId: "dock-1", label: "Dock 1" }));
+    expect(withDock1).toBe(withDock2);
+    expect(withDock2).not.toContain("task");
+    expect(withDock2).toContain('"content":"Answer: Dock 2"');
   });
 });

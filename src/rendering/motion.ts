@@ -23,7 +23,14 @@ export type Step =
   | Readonly<{ kind: "pickup"; cubeId: string; from: Cell; facing: Facing }>
   | Readonly<{ kind: "place"; cubeId: string; to: Cell; facing: Facing }>;
 
-const sameCubes = (a: World, b: World, except: string | null): boolean => a.cubes.length === b.cubes.length &&
+// The fixed parts of a room the scene draws once: size, cube identities,
+// docks, walls and zones. Worlds with equal keys animate within one scene;
+// a different key (another lesson, or a replay of one) rebuilds the scene.
+export const layoutKey = (w: World): string => JSON.stringify([w.size, w.cubes.map(c => [c.id, c.label]),
+  w.docks.map(d => [d.id, d.label, d.cell.x, d.cell.y]), w.walls.map(c => [c.x, c.y]),
+  Object.keys(w.zones).sort().map(id => [id, (w.zones[id] ?? []).map(c => [c.x, c.y])])]);
+
+const sameCubes =(a: World, b: World, except: string | null): boolean => a.cubes.length === b.cubes.length &&
   a.cubes.every((c, i) => { const d = b.cubes[i]; return d !== undefined && d.id === c.id &&
     (c.id === except || (c.cell === null ? d.cell === null : d.cell !== null && d.cell.x === c.cell.x && d.cell.y === c.cell.y)); });
 

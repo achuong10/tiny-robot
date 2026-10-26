@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { applyAction, runPlan, sameCell } from "../src/domain/world.ts";
 import { createFirstRoom, deliveryFixture, objectiveComplete } from "../src/lessons/first-room.ts";
+import { cubeOn } from "../src/lessons/lesson.ts";
+import { createStripRoom, STRIP, stripDelivery } from "../src/lessons/marked-strip.ts";
+import { cardDelivery, createCardRoom } from "../src/lessons/task-card.ts";
 
 describe("first room domain", () => {
   it("delivers A, leaves B untouched and preserves the initial snapshot", () => {
@@ -70,3 +73,46 @@ describe("first room domain", () => {
   });
 });
 
+
+describe("lesson 2 and 3 rooms", () => {
+  const entered = (frames: readonly { world: { robot: { x: number; y: number } } }[]) =>
+    frames.some(f => STRIP_CELLS.some(c => sameCell(c, f.world.robot)));
+  const STRIP_CELLS = createStripRoom().zones[STRIP] ?? [];
+
+  it("delivers in lesson 2 within the energy budget, around the strip only when asked", () => {
+    const direct = runPlan(createStripRoom(), stripDelivery(false));
+    expect(direct.error).toBeNull();
+    expect(cubeOn(direct.world, "cube-a", "dock-1")).toBe(true);
+    expect(entered(direct.frames)).toBe(true);
+    const around = runPlan(createStripRoom(), stripDelivery(true));
+    expect(around.error).toBeNull();
+    expect(cubeOn(around.world, "cube-a", "dock-1")).toBe(true);
+    expect(entered(around.frames)).toBe(false);
+    expect(around.world.energy).toBeGreaterThan(0);
+    expect(40 - around.world.energy).toBe(around.frames.length);
+  });
+  it("applies a supplied constraint to its own move only", () => {
+    const result = runPlan(createStripRoom(), [
+      { kind: "move_to", targetId: "dock-1", avoidZoneIds: [STRIP] },
+      { kind: "move_to", targetId: "cube-a", avoidZoneIds: [] },
+    ]);
+    const firstMove = applyAction(createStripRoom(), { kind: "move_to", targetId: "dock-1", avoidZoneIds: [STRIP] }).frames;
+    expect(entered(firstMove)).toBe(false);
+    expect(entered(result.frames.slice(firstMove.length))).toBe(true);
+  });
+  it("treats the strip as traversable floor, unlike a wall", () => {
+    const room = createStripRoom();
+    expect(room.walls).toEqual([]);
+    const walled = { ...room, walls: STRIP_CELLS, zones: {} };
+    const blocked = runPlan(walled, stripDelivery(false));
+    expect(entered(blocked.frames)).toBe(false);
+  });
+  it("delivers in lesson 3 to either dock within the energy budget", () => {
+    for (const dock of ["dock-1", "dock-2"]) {
+      const result = runPlan(createCardRoom(), cardDelivery(dock));
+      expect(result.error).toBeNull();
+      expect(cubeOn(result.world, "cube-a", dock)).toBe(true);
+      expect(result.world.energy).toBeGreaterThan(20);
+    }
+  });
+});

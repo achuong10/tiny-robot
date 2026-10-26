@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { runPlan } from "../src/domain/world.ts";
 import { createFirstRoom, scriptedDelivery } from "../src/lessons/first-room.ts";
-import { MOTION, depth, poseAt, restPose, stepBetween, timing } from "../src/rendering/motion.ts";
+import { createStripRoom, stripDelivery } from "../src/lessons/marked-strip.ts";
+import { cardDelivery, createCardRoom } from "../src/lessons/task-card.ts";
+import { MOTION, depth, layoutKey, poseAt, restPose, stepBetween, timing } from "../src/rendering/motion.ts";
 
 const room = createFirstRoom();
 const deliveries = ["cube-a", "cube-b"].map(id => ({ id, frames: runPlan(room, scriptedDelivery(id)).frames }));
@@ -56,5 +58,25 @@ describe("renderer transitions", () => {
     expect(timing(step, "west", false, 2)).toEqual({ turn: n.turn / 2, action: n.move / 2 });
     expect(timing(step, "west", true, 1).turn).toBe(0);
     expect(timing(step, step.facing, false, 1).turn).toBe(0);
+  });
+});
+
+describe("room layouts", () => {
+  const traces = [
+    { room: createStripRoom(), plans: [stripDelivery(false), stripDelivery(true)] },
+    { room: createCardRoom(), plans: [cardDelivery("dock-1"), cardDelivery("dock-2")] },
+  ];
+  it("animates every committed step of the lesson 2 and 3 deliveries within one layout", () => {
+    for (const { room: start, plans } of traces) for (const plan of plans) {
+      const worlds = [start, ...runPlan(start, plan).frames.map(f => f.world)];
+      expect(worlds.slice(1).map((next, i) => stepBetween(worlds[i] ?? start, next)?.kind)).not.toContain(undefined);
+      expect(new Set(worlds.map(layoutKey)).size).toBe(1);
+    }
+  });
+  it("gives each lesson a distinct layout so switching rebuilds the scene", () => {
+    const keys = [createFirstRoom(), createStripRoom(), createCardRoom()].map(layoutKey);
+    expect(new Set(keys).size).toBe(3);
+    // A switch is never read as one animatable step.
+    expect(stepBetween(createFirstRoom(), createCardRoom())).toBeNull();
   });
 });

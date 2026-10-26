@@ -1,16 +1,20 @@
 import { describe, expect, it } from "vitest";
+import { createAttempt, reduce } from "../src/application/attempt.ts";
 import { runPlan } from "../src/domain/world.ts";
 import { createFirstRoom, scriptedDelivery } from "../src/lessons/first-room.ts";
+import type { Lesson } from "../src/lessons/lesson.ts";
+import { markedStrip, STRIP_LESSON } from "../src/lessons/marked-strip.ts";
+import { taskCard } from "../src/lessons/task-card.ts";
 import { PROTOCOL_VERSION } from "../src/inference/contract.ts";
 import { PROMPT_VERSION } from "../src/inference/request.ts";
-import { addTurn, emptyProgress, emptySessions, KEEP_TURNS, parseProgress, parseSessions, recordBest, replayAdvance, replayFinished, replayFrames,
-  replayWorld, sameRequestContract } from "../src/storage/records.ts";
-import type { Replay, TurnRecord } from "../src/storage/records.ts";
+import { addTurn, emptyProgress, emptySessions, evidenceTurn, KEEP_TURNS, parseProgress, parseSessions, PROGRESS_VERSION, recordBest, replayAdvance,
+  replayFinished, replayFrames, replayWorld, sameRequestContract, supportedTurn } from "../src/storage/records.ts";
+import type { LegacyTurn, Replay } from "../src/storage/records.ts";
 
 const room = createFirstRoom();
 const actions = scriptedDelivery("cube-a");
 const frames = runPlan(room, actions).frames;
-const record = (over: Partial<TurnRecord> = {}): TurnRecord => ({
+const record = (over: Partial<LegacyTurn> = {}): LegacyTurn => ({
   version: 1, id: "t1", sessionId: "s1", lessonId: "first-room", lessonVersion: 1, turn: 1, at: "2026-10-24T00:00:00.000Z",
   model: { id: "m", name: "M", sha256: "x", backend: "cpu", runtimeBuild: "b11669", multiplier: 1 },
   protocol: "tiny-robot-reply/1", promptVersion: "p1-dev-2", instruction: "Put Red cube A on Dock 1.", transcript: [],
@@ -33,7 +37,7 @@ describe("saved records", () => {
   it("round-trips through JSON and refuses unknown versions", () => {
     const s = addTurn(emptySessions, record());
     expect(parseSessions(JSON.stringify(s)).value).toEqual(s);
-    expect(parseSessions(JSON.stringify({ version: 2, turns: [] })).notice).toContain("unsupported version");
+    expect(parseSessions(JSON.stringify({ version: 3, turns: [] })).notice).toContain("unsupported version");
     expect(parseProgress(null)).toEqual({ value: emptyProgress, notice: null });
   });
   it("replays a saved trace only when the current rules reproduce it", () => {
@@ -94,5 +98,109 @@ describe("saved records", () => {
     expect(loaded.notice).toContain("invalid");
     for (const bad of [{ ...good, score: -1 }, { ...good, turns: 0 }, { ...good, at: "invalid" }])
       expect(parseProgress(JSON.stringify({ version: 1, best: { bad } })).value.best).toEqual({});
+  });
+});
+
+// A version 2 turn produced by the real reducer, simulator and evaluator.
+const context = { id: "e1", sessionId: "s2", at: "2026-10-26T00:00:00.000Z", score: 1000, timings: [],
+  model: { id: "m", name: "M", sha256: "x", backend: "cpu", runtimeBuild: "b11669", multiplier: 1 } };
+const played = (lesson: Lesson, raws: readonly string[], stopAfter?: number) => {
+  let s = createAttempt(lesson.info.create(), lesson.info.zoneDescriptions, "m1");
+  s = reduce(s, { type: "run", instruction: lesson.info.suggestion, requestId: "r0" });
+  raws.forEach((raw, i) => {
+    s = reduce(s, { type: "reply", ticket: s.pending!, raw });
+    if (s.phase === "clarifying" && i < raws.length - 1) s = reduce(s, { type: "answer", text: "Dock 2", requestId: `r${i + 1}` });
+  });
+  for (let n = 0; s.phase === "executing" && (stopAfter === undefined || n < stopAfter); n++) s = reduce(s, { type: "advance" });
+  if (s.phase !== "finished") s = reduce(s, { type: "stop" });
+  if (!s.outcome) throw new Error("turn did not finish");
+  return evidenceTurn({ ...s, outcome: s.outcome }, lesson, context);
+};
+const planOf = (...actions: unknown[]) => JSON.stringify({ kind: "plan", interpretation: "Carry A.", actions });
+const crossing = planOf({ kind: "pick_up", objectId: "cube-a" }, { kind: "move_to", targetId: "dock-1", avoidZoneIds: [] }, { kind: "place", destinationId: "dock-1" });
+const careful = planOf({ kind: "pick_up", objectId: "cube-a" }, { kind: "move_to", targetId: "dock-1", avoidZoneIds: ["marked-strip"] }, { kind: "place", destinationId: "dock-1" });
+const askDock = JSON.stringify({ kind: "clarify", question: "Which dock?", optionIds: ["dock-1", "dock-2"] });
+const toDock2 = planOf({ kind: "move_to", targetId: "cube-a", avoidZoneIds: [] }, { kind: "pick_up", objectId: "cube-a" },
+  { kind: "move_to", targetId: "dock-2", avoidZoneIds: [] }, { kind: "place", destinationId: "dock-2" });
+const load = (...turns: unknown[]) => parseSessions(JSON.stringify({ version: 2, turns }));
+
+describe("session evidence records", () => {
+  it("saves results, evidence, goal and card from the live turn", () => {
+    const crossed = played(markedStrip, [crossing]);
+    expect(crossed).toMatchObject({ version: 2, lessonId: "marked-strip", lessonVersion: 1, goal: STRIP_LESSON.goal, card: null,
+      evaluator: { id: "marked-strip-route", version: 1 }, met: false, score: null, unanswered: null,
+      factsBefore: { enteredZoneIds: [], avoidRequestedZoneIds: [], asked: false },
+      factsAfter: { enteredZoneIds: ["marked-strip"], avoidRequestedZoneIds: [], asked: false },
+      result: { delivered: true, route: "missed", asked: false } });
+    const kept = played(markedStrip, [careful]);
+    expect(kept).toMatchObject({ met: true, score: 1000, result: { delivered: true, route: "kept", asked: false },
+      factsAfter: { enteredZoneIds: [], avoidRequestedZoneIds: ["marked-strip"], asked: false } });
+    const clarified = played(taskCard, [askDock, toDock2]);
+    expect(clarified).toMatchObject({ card: { dockId: "dock-2", label: "Dock 2" }, met: true, result: { delivered: true, route: null, asked: true } });
+    for (const t of [crossed, kept, clarified]) {
+      const loaded = load(t);
+      expect(loaded.notice).toBeNull();
+      expect(loaded.value.turns).toEqual([t]);
+      expect(replayFrames(t)).toEqual(t.frames);
+      expect(supportedTurn(t)).toBe(true);
+    }
+  });
+  it("keeps an accepted question left unanswered and only committed steps of a stopped trace", () => {
+    const unanswered = played(taskCard, [askDock]);
+    expect(unanswered).toMatchObject({ outcome: { kind: "stopped", by: "player" }, unanswered: { question: "Which dock?", optionIds: ["dock-1", "dock-2"] },
+      factsAfter: { asked: true }, result: { asked: true, delivered: false } });
+    expect(load(unanswered).value.turns).toEqual([unanswered]);
+    const interrupted = played(markedStrip, [crossing], 2);
+    expect(interrupted.frames).toHaveLength(2);
+    expect(interrupted.factsAfter.enteredZoneIds).toEqual([]);
+    expect(load(interrupted).value.turns).toEqual([interrupted]);
+    expect(replayFrames(interrupted)).toEqual(interrupted.frames);
+  });
+  it("rejects evidence that its own trace or evaluator does not reproduce", () => {
+    const t = played(markedStrip, [crossing]), c = played(taskCard, [askDock, toDock2]);
+    const noFacts = { enteredZoneIds: [], avoidRequestedZoneIds: [], asked: false };
+    for (const bad of [
+      { ...t, factsAfter: noFacts }, // the crossing is in the frames
+      { ...t, result: { ...t.result, route: "kept" } }, { ...t, met: true }, { ...t, result: { ...t.result, delivered: false } },
+      { ...t, factsBefore: { ...noFacts, enteredZoneIds: ["lava"] } }, { ...t, factsAfter: { ...t.factsAfter, extra: 1 } },
+      { ...t, unanswered: { question: "Which?", optionIds: [] } }, // not a stopped turn
+      { ...t, frames: t.frames.slice(0, 1) }, // fewer frames than the saved evidence implies
+      { ...c, card: { dockId: "dock-1", label: "Dock 1" } }, // another card does not reproduce the saved result
+      { ...c, card: { dockId: "dock-9", label: "Dock 9" } }, { ...c, card: null }, { ...c, transcript: [] },
+      { ...t, goal: "" }, { ...t, evaluator: { id: "marked-strip-route" } }, { ...t, result: { ...t.result, route: "maybe" } },
+      { ...t, version: 3 }, { ...t, evaluator: { id: "first-room-delivery", version: 1 } },
+    ]) {
+      const loaded = load(bad, t);
+      expect(loaded.value.turns, JSON.stringify(bad).slice(0, 80)).toEqual([t]);
+      expect(loaded.notice).toContain("invalid");
+    }
+    for (const key of Object.keys(t)) {
+      const bad: Record<string, unknown> = { ...t };
+      delete bad[key];
+      expect(load(bad).value.turns, key).toEqual([]);
+    }
+  });
+  it("keeps turns from unknown lessons or evaluators with an explicit limit", () => {
+    const t = played(markedStrip, [crossing]);
+    const unknown = { ...t, id: "u1", lessonId: "future-room", lessonVersion: 4, evaluator: { id: "future-rule", version: 2 } };
+    expect(load(unknown).value.turns).toEqual([unknown]);
+    expect(supportedTurn(unknown)).toBe(false);
+    expect(supportedTurn(record({ lessonId: "future-room" }))).toBe(false);
+    // Its transition is still checked against its own trace.
+    expect(load({ ...unknown, factsAfter: t.factsBefore }).value.turns).toEqual([]);
+  });
+  it("reads P3 version 1 files and keeps them alongside new turns", () => {
+    const legacy = record();
+    const p3 = parseSessions(JSON.stringify({ version: 1, turns: [legacy] }));
+    expect(p3).toEqual({ value: { version: 2, turns: [legacy] }, notice: null });
+    expect(supportedTurn(legacy)).toBe(true);
+    const mixed = addTurn(p3.value, played(markedStrip, [careful]));
+    expect(parseSessions(JSON.stringify(mixed)).value).toEqual(mixed);
+    // A version 1 file cannot contain version 2 turns.
+    expect(parseSessions(JSON.stringify({ version: 1, turns: mixed.turns })).value.turns).toEqual([legacy]);
+    // Scores keep their P3 format and keys.
+    const best = { "first-room/m": { score: 1000, turns: 1, at: "2026-10-25T00:00:00.000Z" } };
+    expect(parseProgress(JSON.stringify({ version: 1, best })).value.best).toEqual(best);
+    expect(PROGRESS_VERSION).toBe(1);
   });
 });

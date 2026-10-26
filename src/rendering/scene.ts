@@ -267,6 +267,33 @@ function drawDock(cell: Point): { root: Container; pulse: Container } {
   return { root, pulse: pulseDecal.root };
 }
 
+// Marked floor cells: flat painted stripes on the tiles, with no height, so
+// a marking never reads as a wall. Stripes stay continuous between cells.
+function drawZone(cells: readonly Point[]): Container {
+  const root = new Container();
+  for (const cell of cells) {
+    const decal = floorDecal(cell.x, cell.y, 0.5), g = new Graphics();
+    g.roundRect(5, 5, 90, 90, 6).fill({ color: 0xa9bad4, alpha: 0.5 });
+    for (let k = -100; k < 200; k += 20) {
+      const part = clip([{ x: k, y: 0 }, { x: k + 9, y: 0 }, { x: k + 9 - 100, y: 100 }, { x: k - 100, y: 100 }], 5, 5, 95, 95);
+      if (part.length > 2) g.poly(flat(part)).fill({ color: 0x46638f, alpha: 0.62 });
+    }
+    g.roundRect(5, 5, 90, 90, 6).stroke({ width: 2.5, color: 0x46638f, alpha: 0.8 });
+    decal.art.addChild(g);
+    root.addChild(decal.root);
+  }
+  return root;
+}
+
+function badge(text: string): Container {
+  const root = new Container();
+  const label = new Text({ text, style: { fontFamily: FONT, fontSize: 13, fontWeight: "700", fill: C.ink }, resolution: 3 });
+  label.anchor.set(0.5); label.position.set(0, -9);
+  const w = Math.max(20, label.width + 14);
+  root.addChild(new Graphics().roundRect(-w / 2, -19, w, 20, 10).fill(0xfffcf6).stroke({ width: 1.5, color: 0xcfc4b1 }), label);
+  return root;
+}
+
 function drawCube(id: string): Container {
   const art = CUBE_ART[id] ?? OTHER_CUBE, s = CUBE / 2, h = CUBE * TILE.v * 0.92;
   const root = new Container(), g = new Graphics();
@@ -371,7 +398,8 @@ export class RoomScene {
   private readonly front: View;
   private readonly back: View;
   private readonly cubes = new Map<string, { art: Container; shadow: Sprite }>();
-  private readonly pulse: Container;
+  private readonly pulses = new Map<string, Container>();
+  private pulseId: string | null = null;
   private readonly bounds: { x: number; y: number; w: number; h: number };
   private readonly shadowTexture = softShadowTexture();
   private world: World;
@@ -397,9 +425,12 @@ export class RoomScene {
     const c = project(N / 2, N / 2, -SLAB);
     drop.anchor.set(0.5); drop.position.set(c.x, c.y + 26); drop.width = N * TILE.w * 1.25; drop.height = N * TILE.h * 1.05; drop.alpha = 0.75;
     const floorObjects = new Container();
-    const dock = world.docks.map(d => drawDock(d.cell));
-    floorObjects.addChild(...dock.map(d => d.root));
-    this.pulse = dock[0]?.pulse ?? new Container();
+    for (const id of Object.keys(world.zones).sort()) floorObjects.addChild(drawZone(world.zones[id] ?? []));
+    for (const d of world.docks) {
+      const art = drawDock(d.cell);
+      floorObjects.addChild(art.root);
+      this.pulses.set(d.id, art.pulse);
+    }
 
     this.front = robotView(true); this.back = robotView(false);
     this.robotArt.addChild(this.front.root, this.back.root);
@@ -413,12 +444,17 @@ export class RoomScene {
       this.actors.addChild(art);
     }
     for (const d of world.docks) {
-      const badge = new Container(), p = project(d.cell.x + 0.9, d.cell.y + 0.14, 4); // right corner, clear of cube letters
-      const g = new Graphics().circle(0, -9, 10).fill(0xfffcf6).stroke({ width: 1.5, color: 0xcfc4b1 });
-      const label = new Text({ text: d.label.replace(/\D+/g, "") || d.label, style: { fontFamily: FONT, fontSize: 13, fontWeight: "700", fill: C.ink }, resolution: 3 });
-      label.anchor.set(0.5); label.position.set(0, -9);
-      badge.addChild(g, label); badge.position.set(p.x, p.y); badge.zIndex = depth(d.cell.x + 0.9, d.cell.y + 0.14) * 100;
-      this.actors.addChild(badge);
+      const b = badge(d.label.replace(/\D+/g, "") || d.label), p = project(d.cell.x + 0.9, d.cell.y + 0.14, 4); // right corner, clear of cube letters
+      b.position.set(p.x, p.y); b.zIndex = depth(d.cell.x + 0.9, d.cell.y + 0.14) * 100;
+      this.actors.addChild(b);
+    }
+    // A neutral name on the front edge of each marked area.
+    for (const id of Object.keys(world.zones).sort()) {
+      const front = [...(world.zones[id] ?? [])].sort((a, b) => b.x + b.y - (a.x + a.y))[0];
+      if (!front) continue;
+      const b = badge(id.replace(/-/g, " ")), p = project(front.x + 0.5, front.y + 0.95, 2);
+      b.position.set(p.x, p.y); b.zIndex = depth(front.x + 0.5, front.y + 0.95) * 100;
+      this.actors.addChild(b);
     }
     this.root.addChild(drop, room.base, room.walls, floorObjects, this.shadows, this.actors, room.front);
     app.stage.addChild(this.root);
@@ -454,7 +490,11 @@ export class RoomScene {
   // Stop: complete the current microstep immediately.
   snap(): void { if (this.anim) this.finish(); this.update(performance.now()); }
 
-  setMood(mood: Mood): void { if (mood !== this.mood) { this.mood = mood; this.moodAt = performance.now(); if (mood === "success") this.pulseAt = this.moodAt; } }
+  setMood(mood: Mood): void {
+    if (mood === this.mood) return;
+    this.mood = mood; this.moodAt = performance.now();
+    if (mood === "success") { this.pulseId = this.occupiedDock() ?? this.pulseId; this.pulseAt = this.moodAt; }
+  }
   setOptions(reduced: boolean, speed: number): void { this.reduced = reduced; this.speed = speed; }
 
   layout(width: number, height: number): void {
@@ -473,8 +513,13 @@ export class RoomScene {
     if (!a) return;
     this.anim = null;
     this.facing = a.step.facing; this.world = a.next; this.pose = restPose(a.next, this.facing);
-    if (a.step.kind === "place") this.pulseAt = performance.now();
+    if (a.step.kind === "place") { const to = a.step.to; this.pulseId = a.next.docks.find(d => d.cell.x === to.x && d.cell.y === to.y)?.id ?? null; this.pulseAt = performance.now(); }
     a.done();
+  }
+
+  // The dock holding a cube, for the success pulse.
+  private occupiedDock(): string | null {
+    return this.world.docks.find(d => this.world.cubes.some(c => c.cell && c.cell.x === d.cell.x && c.cell.y === d.cell.y))?.id ?? null;
   }
 
   private update(now: number): void {
@@ -555,10 +600,10 @@ export class RoomScene {
     }
 
     const pe = now - this.pulseAt, span = motion ? 700 : 300;
-    this.pulse.visible = pe < span;
-    if (this.pulse.visible) {
-      const ring = this.pulse.children[0]?.children[0];
-      if (ring) { ring.scale.set(motion ? 1 + 0.16 * pe / span : 1); ring.alpha = motion ? 0.75 * (1 - pe / span) : 0.6; }
+    for (const [id, pulse] of this.pulses) {
+      pulse.visible = id === this.pulseId && pe < span;
+      const ring = pulse.children[0]?.children[0];
+      if (pulse.visible && ring) { ring.scale.set(motion ? 1 + 0.16 * pe / span : 1); ring.alpha = motion ? 0.75 * (1 - pe / span) : 0.6; }
     }
   }
 }

@@ -1,6 +1,6 @@
 # Build Sequence
 
-> Current status, October 25: P0 native checks passed, P2 visual proof accepted, and P3 lesson 1 built privately on Windows. P1 remains open; P3 beginner/offline/screen review gates remain open. Root README.md and docs/verification.md own actual results. The packages below retain the full product scope.
+> Current status, October 25: P0 native checks passed, P2 visual proof accepted, and P3 lesson 1 built privately on Windows. One beginner session exposed input/training clarity gaps; the follow-up build fixes these and strengthens shutdown cleanup. P1 remains open; P3 repeat clarity/offline/screen review gates remain open. Root README.md and docs/verification.md own actual results. The packages below retain the full product scope.
 
 
 ## Delivery strategy

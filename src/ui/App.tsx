@@ -296,7 +296,7 @@ export function App() {
             <label className="field">
               <span className="label">Robot asks</span>
               <span className="question">{s.question.question}</span>
-              <textarea ref={answerBox} rows={1} value={answer} maxLength={1000} placeholder="Type your reply"
+              <textarea ref={answerBox} rows={1} value={answer} maxLength={1000} placeholder="Type your reply" aria-describedby="instruction-help model-context"
                 onChange={e => setAnswer(e.target.value)}
                 onKeyDown={e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); sendAnswer(answer); } }} />
             </label>
@@ -313,9 +313,9 @@ export function App() {
         </> : <>
           <div className="prompt-row">
             <label className="field">
-              <span className="label">Your instruction</span>
+              <span className="label">{met ? "Instruction just sent" : "Instruction for this Run"}</span>
               <textarea ref={instructionBox} rows={2} value={instruction} maxLength={1000} placeholder={`For example: “${FIRST_LESSON.suggestion}”`}
-                disabled={busy(s) || met} onChange={e => setInstruction(e.target.value)}
+                aria-describedby="instruction-help model-context" disabled={busy(s) || met} onChange={e => setInstruction(e.target.value)}
                 onKeyDown={e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); run(); } }} />
             </label>
             <div className="controls">
@@ -329,6 +329,13 @@ export function App() {
           <p className="hint">{s.notice ?? (met ? s.turns === 1 ? "Goal met in one turn. Play again to try another instruction." : "Goal met. Play again to try in fewer turns." : "Ctrl+Enter runs. Each Run is one turn; the room keeps the robot’s progress until you Reset.")}
             {lastReply?.status === "ok" && !busy(s) ? ` Last reply took ${seconds(lastReply.ms)}.` : ""}</p>
         </>}
+        {!replay && setup === "ready" && <div className="input-notes">
+          <p id="instruction-help">{s.phase === "clarifying"
+            ? <>Reply continues this Run with your original instruction, the robot’s question and your answer.</>
+            : met ? <>This is the instruction that was sent. Play again restores the room; edit or replace this text before your next Run.</>
+            : <><strong>Run sends the whole box.</strong> Text left from your previous turn is sent again. Edit or replace it before Run; earlier turns are not added separately.</>}</p>
+          <p id="model-context">The model receives game rules, a written room description and your words. The goal card and room picture stay hidden. Retrying does not train the model.</p>
+        </div>}
       </section>
     </main>
     <section className="details" aria-label="Turn details">

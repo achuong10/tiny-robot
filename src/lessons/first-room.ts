@@ -48,7 +48,8 @@ export function turnFeedback(s: Attempt): Feedback | null {
   switch (o.kind) {
     case "executed": {
       if (objectiveComplete(w)) return { result: "Red cube A is on Dock 1. Goal met.", problem: null, next: null };
-      const problem = o.error === null ? null : s.cursor === 0 ? `The plan could not start: ${o.error}` : `The plan stopped early: ${o.error}`;
+      const problem = o.error === null ? s.cursor === 0 ? "The plan made no changes to the room." : null
+        : s.cursor === 0 ? `The plan could not start: ${o.error}` : `The plan stopped early: ${o.error}`;
       // Cubes can only be put down on docks, and there is one dock.
       if (onDock?.id === "cube-b") return { result: "Blue cube B is on Dock 1. The goal needs Red cube A there.", problem,
         next: `Blue cube B now fills the only dock, so the goal can't be reached from here. Reset to try again. ${REFLECT}` };
@@ -56,7 +57,9 @@ export function turnFeedback(s: Attempt): Feedback | null {
         next: `The robot can only put Blue cube B down on Dock 1, so the goal can't be reached from here. Reset to try again. ${REFLECT}` };
       if (w.energy < 1) return { result: "The robot is out of energy. Red cube A is not on Dock 1.", problem, next: "Reset to try again." };
       return { result: w.held === "cube-a" ? "The robot is holding Red cube A. It is not on Dock 1 yet." : "Red cube A is not on Dock 1 yet.",
-        problem, next: "Your next instruction continues from here." };
+        problem, next: s.cursor === 0 && o.error === null
+          ? "Moves stop beside a cube or dock. A carried cube stays held until it is placed on a dock."
+          : "Your next instruction continues from here." };
     }
     case "cannot_complete":
       return { result: `The robot replied that it cannot do this: “${o.reason}”`, problem: null, next: "Nothing in the room changed. Try rewording, or Reset." };

@@ -43,9 +43,6 @@ impl Runtime {
         let _ = self.child.start_kill();
         let _ = tokio::time::timeout(Duration::from_secs(5), self.child.wait()).await;
     }
-    pub fn kill_now(&mut self) {
-        let _ = self.child.start_kill();
-    }
 }
 
 fn random_hex(bytes: usize) -> String {
@@ -80,8 +77,9 @@ pub fn local_client() -> reqwest::Client {
     reqwest::Client::builder().no_proxy().redirect(reqwest::redirect::Policy::none()).build().expect("local client")
 }
 
-pub async fn start(job: &crate::job::Job, runtime_dir: &Path, model_path: &Path, model: &Model, backend: &str, http: &reqwest::Client) -> Result<Runtime, String> {
+pub async fn start(job: &crate::job::Job, runtime_dir: &Path, model_path: &Path, model: &Model, backend: &str, http: &reqwest::Client, cancel: CancellationToken) -> Result<Runtime, String> {
     let started = Instant::now();
+    if cancel.is_cancelled() { return Err("Model loading cancelled.".into()); }
     let exe = runtime_dir.join(if cfg!(windows) { "llama-server.exe" } else { "llama-server" });
     if !exe.exists() {
         return Err(format!("The bundled {backend} runtime is missing."));
@@ -131,10 +129,13 @@ pub async fn start(job: &crate::job::Job, runtime_dir: &Path, model_path: &Path,
             return Err(format!("The {backend} runtime exited during load ({status}): {}", tail(&log)));
         }
         if started.elapsed() > HEALTH_TIMEOUT {
-            let _ = child.start_kill();
+            let _ = child.kill().await;
             return Err(format!("The {backend} runtime did not become ready within {} s.", HEALTH_TIMEOUT.as_secs()));
         }
-        let ok = http.get(format!("{base}/health")).timeout(Duration::from_secs(1)).send().await.map(|r| r.status().is_success()).unwrap_or(false);
+        let ok = tokio::select! {
+            _ = cancel.cancelled() => { let _ = child.kill().await; return Err("Model loading cancelled.".into()); }
+            result = http.get(format!("{base}/health")).timeout(Duration::from_secs(1)).send() => result.map(|r| r.status().is_success()).unwrap_or(false),
+        };
         if ok { break; }
         tokio::time::sleep(Duration::from_millis(150)).await;
     }
@@ -142,9 +143,9 @@ pub async fn start(job: &crate::job::Job, runtime_dir: &Path, model_path: &Path,
         model_id: model.id.into(), session_id: random_hex(8), backend: backend.into(), load_ms: 0, fallback_reason: None } };
     // Ready means a bounded constrained reply came back intact.
     let probe = generate(runtime.port, &runtime.key, http, model, &[Message { role: "user".into(), content: "Reply with {\"ok\":true}".into() }],
-        r#"root ::= "{\"ok\":true}""#, 16, CancellationToken::new()).await;
+        r#"root ::= "{\"ok\":true}""#, 16, cancel.clone()).await;
     if probe.status != "ok" || probe.content != "{\"ok\":true}" {
-        runtime.kill_now();
+        runtime.stop().await;
         return Err(format!("The {backend} runtime failed its readiness check: {}", probe.error.unwrap_or(probe.content)));
     }
     runtime.info.load_ms = started.elapsed().as_millis() as u64;
@@ -171,11 +172,11 @@ pub struct GenerateResult {
 
 pub async fn generate(port: u16, key: &str, http: &reqwest::Client, model: &Model, messages: &[Message], grammar: &str, max_tokens: u32, cancel: CancellationToken) -> GenerateResult {
     let started = Instant::now();
-    let s = model.sampling;
+    let s = model.settings;
     let body = json!({
         "messages": messages.iter().map(|m| json!({ "role": m.role, "content": m.content })).collect::<Vec<_>>(),
         "max_tokens": max_tokens, "stream": true, "stream_options": { "include_usage": true },
-        "temperature": s.temperature, "top_p": s.top_p, "top_k": s.top_k,
+        "temperature": s.temperature, "top_p": s.top_p, "top_k": s.top_k, "min_p": s.min_p,
         "grammar": grammar, "chat_template_kwargs": { "enable_thinking": false },
     });
     let mut result = GenerateResult { status: "ok", ..Default::default() };

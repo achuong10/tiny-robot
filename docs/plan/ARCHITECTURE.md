@@ -128,6 +128,14 @@ Use versioned local JSON records with atomic temp-file replacement and a last-kn
 
 P3 validates saved turn, score and world fields before rendering or replay. Malformed entries are skipped with a visible notice; valid entries remain usable. Reloading the same catalog model after runtime failure replaces only its transport session ID and retains room progress, turn count and the scored lesson identity. A deliberate switch to a different model remains a separate reset operation.
 
+The private P5 implementation retains readable version 1/2 turns and adds version
+3 generation settings and supplied-exchange counts. The native named stores are
+`sessions`, `progress`, `settings` and `comparisons`. Recent history keeps 20 turns;
+up to five complete comparison pairs persist independently, within the store's
+4 MiB limit. Comparisons have separate attempt state and never update live best
+scores. Frontend write queues preserve snapshot/mutation order; the native host
+serializes atomic writes. Manual export remains planned product work.
+
 A session records its starting snapshot, the model and multiplier, its ordered turns, the objective result and the score. Each turn (attempt) records IDs, timestamps, the world it started from, scenario/evaluator/schema/prompt versions, model identity and artifact digest, runtime/configuration identity, original instruction, optional player prediction, clarification transcript, normalized output, validation findings, ordered executed events, result and measured timings. Token counts are optional diagnostics, not a required player metric. Do not persist hidden reasoning or unbounded raw runtime logs.
 
 Replaying stored validated events requires no inference. For the current event version, validate the trace and apply it to the saved snapshot. If an old version is unsupported, retain its readable text summary and explain that replay is unavailable. Never reinterpret old events through new rules without a migration. Crash recovery restores saved completed records and opens the lesson at its start; it does not resume half a plan.

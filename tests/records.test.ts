@@ -8,7 +8,7 @@ import { taskCard } from "../src/lessons/task-card.ts";
 import { PROTOCOL_VERSION } from "../src/inference/contract.ts";
 import { PROMPT_VERSION } from "../src/inference/request.ts";
 import { addTurn, emptyProgress, emptySessions, evidenceTurn, KEEP_TURNS, parseProgress, parseSessions, PROGRESS_VERSION, recordBest, replayAdvance,
-  replayFinished, replayFrames, replayWorld, sameRequestContract, supportedTurn } from "../src/storage/records.ts";
+  playReplay, replayFinished, replayFrames, replayWorld, sameRequestContract, supportedTurn } from "../src/storage/records.ts";
 import type { EvidenceTurn, LegacyTurn, Replay } from "../src/storage/records.ts";
 
 const room = createFirstRoom();
@@ -65,6 +65,16 @@ describe("saved records", () => {
     expect(sameRequestContract(record({ promptVersion: PROMPT_VERSION, protocol: PROTOCOL_VERSION }))).toBe(true);
     expect(sameRequestContract(record({ promptVersion: "p0-old", protocol: PROTOCOL_VERSION }))).toBe(false);
     expect(sameRequestContract(record({ promptVersion: PROMPT_VERSION, protocol: "tiny-robot-reply/0" }))).toBe(false);
+  });
+  it("starts and resumes settled recordings without waiting for another renderer callback", () => {
+    const start: Replay = { record: record(), frames, index: 0 };
+    expect(playReplay(start, room).index).toBe(1);
+    const paused = { ...start, index: 2 };
+    expect(playReplay(paused, replayWorld(paused)).index).toBe(3);
+    // During an animation, wait for its existing callback rather than skip it.
+    expect(playReplay(paused, room)).toBe(paused);
+    const end = { ...start, index: frames.length };
+    expect(playReplay(end, replayWorld(end)).index).toBe(0);
   });
   it("rejects malformed records before rendering while retaining valid turns", () => {
     for (const bad of [{ version: 1 }, { ...record(), instruction: null }, { ...record(), frames: null },

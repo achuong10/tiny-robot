@@ -2,7 +2,7 @@
 
 **Updated:** October 26, 2026
 
-**State:** P3 fully accepted by Alex on October 26 for the private Windows lesson 1 build. P4 (lessons 2 and 3) is built and awaits Alex's review. P1 remains open; P2 visual proof passed Alex's review. Root README.md and docs/verification.md record implementation, artifact identity, acceptance and remaining evidence limits; this package describes the full intended product.
+**State:** P3 fully accepted by Alex on October 26 for the private Windows lesson 1 build. P4 lessons and the P5 private choice/comparison implementation are built and await Alex's review. The second model is a comparison candidate; release qualification and Light remain open with P1. P2 visual proof passed Alex's review. Root README.md and docs/verification.md record implementation, artifact identity, acceptance and remaining evidence limits; this package describes the full intended product.
 **Current home:** `tiny-robot/docs/plan/`  
 **Migration:** Complete folder and selected art reference copied from the website repository. This copy is now canonical.
 
@@ -20,6 +20,7 @@ The finished first version is **one polished room, three lessons, a curated loca
 | [Architecture and contracts](ARCHITECTURE.md) | Module boundaries, simulation, model contract, state, persistence and failure handling |
 | [Local runtime and models](MODELS.md) | Candidate stack, hardware hypotheses, model installation, catalog and qualification |
 | [Build sequence](BUILD.md) | Small implementation packages, dependencies, estimates, gates and stop conditions |
+| [P5 choice and comparison](P5.md) | Model lifecycle, management, paired runs and verification sequence |
 | [Verification](VERIFICATION.md) | Deterministic tests, real-model evaluation, usability, offline and release acceptance |
 | [Repository and delivery](REPOSITORY.md) | Repository creation, scaffolding, migration, packaging and website handoff |
 | [Decisions and open questions](DECISIONS.md) | Established direction, proposed defaults, unresolved choices and change rules |
@@ -42,6 +43,7 @@ No fixed project time, engineering-effort, agent/tool or founder-review budget c
 3. Open: close P1's CPU latency and Light qualification gaps; arrange Linux desktop VM and macOS test access.
 4. Complete: Alex fully accepted P3 on October 26, including the Enter-to-send composer, compact prompt transcript and removal of explanatory notes. This closes P3's founder/screen/clarity acceptance gates. Network-disabled testing remains deferred and unverified; no additional beginner session is claimed. The repository's docs/p3-observation.md contains the observation record.
 5. Built, awaiting review: P4 lessons 2 and 3 on Windows, October 26. Root docs/verification.md records the checks, real-model observations, package identity and open evidence.
+6. Built, awaiting review: private Windows P5 model management and A/B comparison. Qwen3 4B is a labeled comparison candidate; P1/P6 qualification is retained. See [P5](P5.md).
 
 Build a finished narrow experience before adding more rooms or lessons. Keep exact model versions outside gameplay semantics. Do not build a creation-engine platform, multi-agent system, or generic plugin framework for this game.
 

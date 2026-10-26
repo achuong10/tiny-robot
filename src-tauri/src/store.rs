@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 // Versioned local JSON records with atomic replacement and one backup.
 // Only these record names exist; the frontend cannot name a path.
-const NAMES: &[&str] = &["progress", "sessions"];
+const NAMES: &[&str] = &["progress", "sessions", "settings", "comparisons"];
 const MAX_BYTES: usize = 4 * 1024 * 1024;
 
 #[derive(Serialize)]

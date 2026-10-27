@@ -31,6 +31,10 @@ evaluation, save compatibility, lesson selection, rendering and verification wor
 It was implemented on October 26 and awaits review. Its estimate replaces
 the earlier 4-8-hour content estimate after inspecting the P3 integration gaps.
 
+The [P6 plan](P6.md) records the selected qualification policy and remaining
+Windows/accessibility/offline/platform evidence. The [P7 plan](P7.md) defines
+package and handoff gates; private review packaging does not close release work.
+
 ## Evidence checkpoints
 
 The first feasibility checkpoint follows P0-P2. There is no 16-hour cutoff and no prerequisite to approve engineering, agent/tool or founder-review budget caps. Track effort and unresolved work for visibility. Continue until the evidence is usable or a concrete technical/access blocker needs resolution; do not manufacture a pass to meet a time estimate.

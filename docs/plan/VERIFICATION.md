@@ -41,7 +41,8 @@ For clear cases, score actual objective completion. For resolvable ambiguity, th
 
 The separate fixed-transcript continuation cases supply an authored question/answer exchange, labeled as evaluation input, to isolate whether the model can use an answer. They do not prove the model asked that question itself. Impossible requests require honest inability or a useful clarification where the rubric identifies a genuinely resolvable alternative; refusal is not a substitute for asking about a missing cube or dock. Review semantic labels manually using a predeclared short rubric. A model must not be scored successful just because it emitted valid JSON.
 
-Proposed release thresholds to approve before testing:
+Default-model evaluation thresholds selected by Alex for P6 on October 26, 2026
+(see [P6](P6.md)); release still requires the remaining product gates:
 
 - At least 95% schema-valid responses across the evaluation runs; every rejected response handled safely.
 - At least 90% objective completion among clear solvable cases, with no initial lesson below 80% on its clear cases.
@@ -52,7 +53,13 @@ Proposed release thresholds to approve before testing:
 - All deterministic safety, state isolation and integrity checks pass. No crashes or silent data corruption in the qualification journey.
 - Measured Light/Balanced responsiveness meets the targets in [Models](MODELS.md), or an explicit revised supported scope is recorded before release.
 
-Under turn-based scoring (October 24), these thresholds are proposed for the default catalog entry. A harder entry would still need schema validity, safety, integrity and responsiveness plus an approved floor of clear-task completion; its clarification, continuation and completion rates are reported and set its multiplier rather than gating it.
+The selected harder-candidate policy retains schema validity, safety, integrity,
+responsiveness, >=90% clear completion and >=80% clear completion in each lesson.
+Clarification, interactive completion, supplied continuations and unavailable/
+impossible handling are reported separately. Passing those selected behavior
+checks does not promote Qwen or approve a multiplier; both multipliers remain 1.0
+provisionally. Light remains unqualified. The
+[Windows protocol](QUALIFICATION.md) owns declaration and execution details.
 
 These are product decision thresholds, not scientific confidence or broad educational/model benchmarks. Five repeats per case reveal variability but do not justify sweeping rankings. Record the full numerator/denominator and all failures. Never select only attractive runs. If tuning on failed evaluation cases, retire that holdout status and create a fresh evaluation set before calling it independent evidence.
 

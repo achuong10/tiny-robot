@@ -78,3 +78,14 @@ deferred/unverified and no additional beginner observation is claimed. Acceptanc
 records these evidence limits; it does not invent test results, close P1 model
 qualification or authorize public release. The repository's docs/verification.md
 owns the exact accepted artifact hashes and executed evidence.
+
+October 26, 2026 (P6 continuation): Alex selected the policy in P6.md ("Use this
+policy"). E4B keeps all existing default-model gates and Balanced latency targets.
+The Qwen harder candidate keeps validity, deterministic safety/integrity,
+responsiveness, >=90% clear-task completion and >=80% in each lesson; clarification,
+interactive/supplied continuation and impossible-request results are reported
+separately. This selects evaluation policy, not model promotion. Both multipliers
+remain provisional 1.0 and Light remains unqualified. Alex then selected "Record
+these blockers; finish local work" for Linux desktop/Mac access, three beginner
+testers and network-disabled testing. Those checks stay unverified; the decision
+does not turn them into passes or approve P4/P5, P6/P7 or release.

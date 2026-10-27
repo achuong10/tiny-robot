@@ -82,7 +82,7 @@ A failed switch leaves the room accessible and clearly shows no model ready. Let
 
 ## Qualification and performance budget
 
-Proposed product targets, not measurements: warm response median at most 5 seconds and p95 at most 12 seconds on Balanced; median at most 10 seconds and p95 at most 20 seconds on Light; loading generally within 30 seconds on the tested device; 30 FPS or better during inference with responsive Stop and typing. Tune targets openly after the feasibility proof, never replace observed results with target values.
+P6 evaluation targets selected October 26, not measurements: warm response median at most 5 seconds and p95 at most 12 seconds on Balanced; median at most 10 seconds and p95 at most 20 seconds on Light; loading generally within 30 seconds on the tested device; 30 FPS or better during inference with responsive Stop and typing. Light remains unqualified. Revise targets only through an explicit decision; never replace observed results with target values.
 
 Measure the complete app and model together. Record model-load time, warm/cold generation, schema validation and time to first visible action separately. Animated path duration is not model latency. Include clarification calls and malformed/timeout results in qualification statistics.
 

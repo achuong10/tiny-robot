@@ -109,10 +109,18 @@ P5's private Windows implementation adds choice and comparison; see the
 [P5 plan](docs/plan/P5.md) and [executed evidence](docs/verification.md#p5-choice-and-comparison-october-26).
 Qwen3 completes clear tasks but has observed clarification, unavailable-dock and
 multi-turn failures. It is exposed as a comparison candidate, not a release-qualified
-or Light model. P4 acceptance, P5 review, frozen qualification, final multipliers,
+or Light model. P4 acceptance, P5 review, remaining model qualification, final multipliers,
 offline acceptance and the other platform checks remain open. The latest P5 native
 check uses a separate test app identity and existing verified model files; the older
 NSIS installer identities below describe their earlier P3/P4 builds.
+
+The October 26 continuation built a separate **Tiny Robot Review** installer and
+ran 240 frozen native model attempts. All clear cases passed, but E4B CPU missed
+the default impossible/unavailable gate and both CPU models missed the selected
+5-second median target. No model was promoted. See the
+[new package/evaluation record](docs/verification.md#p5-review-package-and-p6-evaluation-october-26),
+[P6 plan](docs/plan/P6.md) and [P7 plan](docs/plan/P7.md) for exact artifacts,
+policy and retained blockers. Normal saves are separate from the review profile.
 
 Alex fully accepted P3 on October 26: the private Windows lesson 1 prototype with Enter-to-send input, a fresh composer, compact prompt history and the shutdown cleanup fixes. P4 (lessons 2 and 3) is built and checked on Windows, including real E4B runs on both backends and the private installer; it awaits Alex's review (see [the P4 record](docs/verification.md#p4-lessons-2-and-3-october-26)). Network-disabled testing remains deferred/unverified; no additional beginner session is claimed. These evidence limits are retained under P3 acceptance. See [the acceptance record](docs/verification.md#p3-acceptance-october-26) for the exact accepted artifact and scope.
 

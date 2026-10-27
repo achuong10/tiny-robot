@@ -1,71 +1,88 @@
 # Tiny Robot handoff
 
-Updated October 26, 2026. Start with AGENTS.md, [README](../README.md), the
-[canonical plan](plan/README.md) and [executed evidence](verification.md).
-Check branch, HEAD and the complete Git status before further edits.
+Updated October 26, 2026, after the private Windows review-package continuation.
+Read AGENTS.md, README.md, docs/plan/README.md and docs/verification.md.
+Check branch, HEAD and full Git status before edits. App/package source base:
+main at f3055b1460a41e092f621669768a1eb4d3cafe1f. The commit containing this handoff
+records evaluation tools and documentation; production app source is unchanged.
 
 ## Current checkpoint
 
-- P3 accepted. P4 lessons and the private Windows P5 implementation are built;
-  Alex's P4 acceptance and P5 review remain open. P1 remains open.
-- P5 includes catalog management, guarded switching/cancellation, remembered model
-  choice, model removal, version 3 turn settings and five independent saved A/B
-  pairs. Comparisons preserve live progress/scores; old turns still replay.
-- E4B is default. Qwen3 4B is a comparison candidate: explicit tasks worked, but it
-  guessed on ambiguity, mishandled unavailable docks and missed one multi-turn
-  continuation. It is not a release-qualified second model or Light option.
-  Both multipliers remain provisional 1.0.
+- P3 accepted. P4/P5 private implementation and a new isolated Windows review
+  package are built and checked. **Alex's P4/P5 acceptance remains open.**
+- Local package/evaluation work is finished. P1/P6/P7 remain incomplete: E4B CPU
+  failed frozen inability and median-latency gates; Qwen CPU missed median latency.
+  No model promoted; E4B stays default, Qwen stays a comparison candidate, both
+  multipliers remain provisional 1.0 and Light remains unqualified.
+- Alex selected the default/harder policy in docs/plan/P6.md, then selected
+  "Record these blockers; finish local work" for Linux desktop/Mac access, three
+  beginner testers and network-disabled testing. These are recorded gaps, not
+  passes or accepted release limitations. P6/P7 plans and the frozen protocol now
+  live under docs/plan/.
 
-## Build and evidence
+## Exact review candidate and evidence
 
-The implementation checkpoint passed `npm run check` (131 tests), `npm run build`,
-`npm run fixture`, `npm run test:native` (8 tests) and `npm run build:desktop`.
-Real CPU/Vulkan development runs, browser/keyboard checks and native model/prompt
-comparisons are recorded in [verification](verification.md#p5-choice-and-comparison-october-26).
-Native automatic replay reached 7/7 with no model loaded or model server running.
-These are development checks, not frozen qualification or network-disabled play.
+Use **Tiny Robot Review**, app identity com.geckoroad.tinyrobot.p5review:
 
-On this machine, the normal-identity loose executable is
-`src-tauri/target/release/tiny-robot.exe` (10,886,144 bytes; SHA-256
-`464824a425a4745c1c07afd61fb2be37d23fdd0a1e1b8eb507069fb6a4916ae1`).
-The existing NSIS installer is an older P4 artifact. Build and verify a new package
-before treating an installer as P5. Ignored `output/p5-native/` holds local
-fingerprints, screenshots and save evidence; it is not supplied by a fresh clone.
-Normal app saves were untouched. Isolated test links and the normal executable
-were restored; test windows, model servers and the P5 Vite server were closed.
+- Installer: output/p5-review/Tiny Robot Review_0.1.0_x64-setup.exe;
+  16,337,122 bytes; SHA-256
+  eaf7fbf8a78db67af2a6e5cf571d33d0aee2a28e138bee8bdb1b781e24adf305.
+- Installed app: output/p5-review/installed/tiny-robot.exe;
+  10,886,656 bytes; SHA-256
+  e73959a5b3543e08bcba743c556b22312ef2f650830c3c09a71d4b0ba2c4d54b.
+- It uses separate saves, models, registration and WebView storage. Existing local
+  weights were hash-verified and hard-linked; no model download. Its 11 saved
+  turns/two pairs are synthetic test history. Ordinary saves/installation stayed
+  intact and their hashes/registration were checked after uninstall/reinstall.
 
-## Next steps
+Passed: 138 tests, build, scripted fixture, eight native tests and Windows
+packaging. Installed checks covered all lessons on Vulkan and CPU, comparisons,
+cancelled/stale switching, removal, model-free replay, restart, partial-progress
+recovery, Stop and uninstall/reinstall retention. Keyboard/text summaries,
+enabled-text contrast, logical reflow and actual scaled native rendering were
+inspected. Actual screen-reader, keyboard zoom and high-contrast qualification
+remain unverified. Full artifact and measurement details are in
+docs/verification.md under "P5 review package and P6 evaluation, October 26".
 
-1. **Prepare the private Windows review package.** Use `npm run package:windows`;
-   record its identity and verify install, model management, switching, comparison,
-   replay, restart and data retention in an isolated installation/profile. Keep
-   ordinary saves intact. Present the exact candidate for Alex's P4/P5 review;
-   record approval only when Alex gives it.
-2. **Resolve qualification scope before frozen runs.** Follow
-   [Models](plan/MODELS.md), [Verification](plan/VERIFICATION.md) and
-   [Decisions](plan/DECISIONS.md): default versus harder-model gates, Light/CPU
-   support, performance thresholds and multiplier policy remain decisions.
-   Declare an independent frozen suite before evaluation; keep tuning on the
-   development sets. Do not promote Qwen or calibrate multipliers from its small
-   development sample.
-3. **Plan P6 against the remaining evidence.** Include accessibility/contrast,
-   beginner observations, network-disabled lessons/switching, native CPU fallback
-   and the platform matrix. Linux desktop VM and macOS access remain unarranged;
-   a Windows pass or VM cannot establish other physical-device performance.
-   P7 packaging/release follows the qualifying evidence and release decisions.
+The independent frozen matrix ran 240 attempts / 276 replies, all parser-valid.
+All clear tasks passed; every model/configuration passed 10/10 per lesson.
+E4B Vulkan met measured behavior/latency gates. E4B CPU: inability 6/10 versus
+8/10 required; median 6.524 s versus <=5 s. Qwen met the selected harder behavior
+floor but retained stacking/ambiguity failures; CPU median 5.260 s also missed.
+Record all failures and workload limits. No holdout-based tuning occurred.
 
-## Preserve when continuing
+Ignored output/p5-review/ and output/p6-evaluation/ contain exact manifests,
+screenshots, raw responses, semantic review and saves; a fresh clone does not
+include them. The normal installer was also built/fingerprinted but not installed
+over the ordinary app. The normal-identity loose executable was restored after
+testing; the test Vulkan runtime was restored and all test windows/servers closed.
 
-- World-to-model data goes only through `src/lessons/observation.ts`; private goals
-  and cards stay outside requests. Prompt changes require a PROMPT_VERSION bump.
-- Keep the final animation/save boundary and stale-ticket rejection. Different
-  models reset live sessions; same-model recovery preserves them. Native operation
-  IDs must continue to target cancellation without affecting newer work.
-- Exact comparison needs matching starting context and recorded configuration;
-  supplied exchanges do not prove the second model asked those questions.
-- Play/resume must explicitly advance an already settled frame: the renderer
-  will not send a second settle callback for an unchanged world. Preserve the
-  regression in `tests/records.test.ts`.
-- No new downloads, network-control changes, paid/hosted CI, public release or
-  remote Git writes follow from this handoff. Follow the next user request and
-  existing project boundaries; the current commit authorization is local only.
+## Next actions
+
+1. Alex reviews the exact isolated candidate for P4/P5; record acceptance only
+   when explicitly given. No public release follows from this continuation.
+2. Resolve CPU default-model qualification using development cases and an explicit
+   engineering/product decision. Preserve failed frozen results. If those cases
+   influence tuning, retire this holdout and declare a fresh independent suite;
+   do not rerun only attractive cases or silently relax the selected thresholds.
+3. Arrange Linux desktop/Mac access and three intended users; select a scoped,
+   authorized network-disabled test. Complete screen-reader/high-contrast/native
+   zoom, representative hardware and the remaining P6 matrix. Docker's WSL alone
+   is not a Linux desktop pass; this desktop is not Light/laptop evidence.
+4. P7 follows qualifying evidence: target-native packages, notices/help, data
+   retention, rights/license/channel decisions and exact final release approval.
+
+## Preserve
+
+- World-to-model state only through src/lessons/observation.ts; private goals/cards
+  stay outside requests. Prompt text changes require a PROMPT_VERSION bump.
+- Keep final-animation/save boundaries, stale tickets and operation-targeted
+  cancellation. Different-model selection resets live sessions, including cancelled
+  switches; same-model recovery keeps progress. Comparisons never update live scores.
+- Exact A/B comparisons need matched starting context/configuration. Supplied
+  questions do not prove the second model asked them. Old turns still replay.
+- Play/resume explicitly advances an already settled frame; preserve the replay
+  regression. The renderer will not settle an unchanged world twice.
+- No unrequested model downloads, OS network-control changes, hosted CI, public
+  release or remote Git writes. Commit only when explicitly requested; keep local
+  commits distinct from push/release authorization. Preserve ordinary saves and work.

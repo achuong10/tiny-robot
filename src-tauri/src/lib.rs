@@ -30,7 +30,8 @@ struct Host {
     runtime: tokio::sync::Mutex<Option<Runtime>>,
     operations: Operations,
     shutdown: CancellationToken,
-    store: Mutex<()>,
+    // Serializes record I/O; holds records that must not be overwritten this run.
+    store: Mutex<Vec<String>>,
 }
 
 impl Host {
@@ -194,14 +195,14 @@ fn cancel_generation(host: State<'_, Host>, request_id: String) {
 
 #[tauri::command]
 fn read_store(host: State<'_, Host>, name: String) -> Result<store::StoreRead, String> {
-    let _guard = host.store.lock().unwrap();
-    store::read(&host.data.join("save"), &name)
+    let mut protected = host.store.lock().unwrap();
+    store::read(&host.data.join("save"), &name, &mut protected)
 }
 
 #[tauri::command]
 fn write_store(host: State<'_, Host>, name: String, json: String) -> Result<(), String> {
-    let _guard = host.store.lock().unwrap();
-    store::write(&host.data.join("save"), &name, &json)
+    let protected = host.store.lock().unwrap();
+    store::write(&host.data.join("save"), &name, &json, &protected)
 }
 
 pub fn run() {
@@ -227,7 +228,7 @@ pub fn run() {
             app.manage(Host {
                 data, local, resources, job: job::Job::new().ok_or("could not create the runtime job object")?,
                 downloads: download::client(), loopback: runtime::local_client(),
-                runtime: tokio::sync::Mutex::new(None), operations: Operations::default(), shutdown: CancellationToken::new(), store: Mutex::new(()),
+                runtime: tokio::sync::Mutex::new(None), operations: Operations::default(), shutdown: CancellationToken::new(), store: Mutex::new(Vec::new()),
             });
             Ok(())
         })

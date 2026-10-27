@@ -7,6 +7,7 @@ import { firstRoom, scriptedDelivery } from "../src/lessons/first-room.ts";
 import { markedStrip } from "../src/lessons/marked-strip.ts";
 import { taskCard } from "../src/lessons/task-card.ts";
 import type { Lesson } from "../src/lessons/lesson.ts";
+import { DECODING } from "../src/inference/contract.ts";
 import type { CatalogModel } from "../src/inference/host.ts";
 import type { GenerationSettings } from "../src/inference/settings.ts";
 import { validSettings } from "../src/inference/settings.ts";
@@ -14,7 +15,7 @@ import { addComparison, emptyComparisons, KEEP_PAIRS, parseComparisons } from ".
 import { evidenceTurn, parseSessions } from "../src/storage/records.ts";
 import { parsePreferences, writeQueue } from "../src/storage/preferences.ts";
 
-const settings: GenerationSettings = { temperature: 1, topP: 0.95, topK: 64, minP: 0.05, contextTokens: 4096, maxOutputTokens: 768, thinking: false, decoding: "compact/1" };
+const settings: GenerationSettings = { temperature: 1, topP: 0.95, topK: 64, minP: 0.05, contextTokens: 4096, maxOutputTokens: 768, thinking: false, decoding: DECODING };
 const model = { id: "m", name: "M", sha256: "abc", backend: "cpu", runtimeBuild: "b11669", multiplier: 1 };
 const runtime = { modelId: "m", sessionId: "runtime", backend: "cpu", loadMs: 20, fallbackReason: null };
 const catalog = { ...model, settings } as unknown as CatalogModel;
@@ -69,6 +70,15 @@ describe("comparison isolation and matching", () => {
     expect(runMismatch(a, "prompt", catalog, runtime, "new-runtime")).toContain("original");
     expect(runMismatch(a, "model", catalog, runtime, "b11669")).toContain("different");
   });
+  it("keeps compact/1 turns and pairs readable but never reruns them under the newer grammar", () => {
+    const a = source(), old = { ...a, settings: { ...a.settings, decoding: "compact/1" } };
+    expect(parseSessions(JSON.stringify({ version: 2, turns: [old] })).value.turns).toHaveLength(1);
+    expect(comparable(old)).toBe(false);
+    expect(pairMismatch(old, { ...old, instruction: "Changed wording" }, "prompt")).toBeNull();
+    expect(pairMismatch(a, { ...old, model: { ...a.model, id: "second" } }, "model")).not.toBeNull();
+    const pair = { id: "p", at: a.at, mode: "prompt" as const, a: old, b: { ...old, instruction: "Changed wording" } };
+    expect(parseComparisons(JSON.stringify({ version: 1, pairs: [pair] })).value.pairs).toHaveLength(1);
+  });
   it("rejects mismatched room, cumulative facts, wording, transcript and model identity in saved pairs", () => {
     const a = source(), b = { ...a, model: { ...a.model, id: "second" } };
     expect(pairMismatch(a, b, "model")).toBeNull();
@@ -103,6 +113,8 @@ describe("comparison persistence and preferences", () => {
     const a = source();
     expect(comparable({ ...a, version: 2, settings: undefined } as unknown as ComparableTurn)).toBe(false);
     for (const bad of [{ ...settings, thinking: true }, { ...settings, contextTokens: 1 }, { ...settings, topP: 8 }, { ...settings, temperature: NaN }]) expect(validSettings(bad)).toBe(false);
+    for (const decoding of ["compact/1", DECODING]) expect(validSettings({ ...settings, decoding })).toBe(true);
+    expect(validSettings({ ...settings, decoding: "compact/9" })).toBe(false);
     const bad = { ...a, suppliedExchanges: 1 };
     expect(parseSessions(JSON.stringify({ version: 2, turns: [bad] })).value.turns).toEqual([]);
   });

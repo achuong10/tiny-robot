@@ -6,6 +6,12 @@
 **Current home:** `tiny-robot/docs/plan/`  
 **Migration:** Complete folder and selected art reference copied from the website repository. This copy is now canonical.
 
+October 26 continuation: the private Windows review package and 240 frozen native
+model attempts are recorded in root docs/verification.md. Both CPU candidates
+missed the selected median target; E4B CPU also missed the inability gate. P6/P7
+remain incomplete, with platform/tester/offline access recorded as blockers at
+Alex's direction. See the P6/P7 plans below; no acceptance or release is inferred.
+
 Tiny Robot is a small, attractive local game that teaches people to communicate with an instruction-following AI. Give a robot instructions, watch what it actually does, revise the wording, and compare attempts or local models. Players prompt the robot to each goal over turns; fewer turns score more, multiplied by the chosen model's difficulty (Alex, October 24; see [Decisions](DECISIONS.md)).
 
 The finished first version is **one polished room, three lessons, a curated local-model setup flow, and replay/comparison**. A one-lesson prototype is a feasibility checkpoint, not the finished product. The other three teaching concepts are a later expansion, not hidden first-release requirements.
@@ -21,6 +27,8 @@ The finished first version is **one polished room, three lessons, a curated loca
 | [Local runtime and models](MODELS.md) | Candidate stack, hardware hypotheses, model installation, catalog and qualification |
 | [Build sequence](BUILD.md) | Small implementation packages, dependencies, estimates, gates and stop conditions |
 | [P5 choice and comparison](P5.md) | Model lifecycle, management, paired runs and verification sequence |
+| [P6 polish and qualification](P6.md) | Selected qualification policy, local checks and remaining evidence gates |
+| [P7 package and handoff](P7.md) | Target packages, lifecycle checks, notices and final approval |
 | [Verification](VERIFICATION.md) | Deterministic tests, real-model evaluation, usability, offline and release acceptance |
 | [Repository and delivery](REPOSITORY.md) | Repository creation, scaffolding, migration, packaging and website handoff |
 | [Decisions and open questions](DECISIONS.md) | Established direction, proposed defaults, unresolved choices and change rules |

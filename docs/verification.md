@@ -561,6 +561,149 @@ installer validation. The older P4 NSIS artifact is not this P5 build. These che
 preceded the local P5 commit; that commit records source, not release approval.
 No push or publication is authorized.
 
+## P5 review package and P6 evaluation, October 26
+
+Alex authorized continuing the handoff, selected the P6 default/harder policy,
+then selected "Record these blockers; finish local work" for Linux desktop/Mac
+access, beginner testers and network-disabled testing. P4/P5 founder acceptance,
+P6/P7 completion and release approval are **not** inferred.
+
+The app source remains main at f3055b1460a41e092f621669768a1eb4d3cafe1f.
+This continuation adds evaluation tools/tests and documentation; no production
+prompt, simulator, catalog, settings, dependencies or UI source changed.
+The commit containing this record captures those tools and the tracked evidence
+summary. The app/package source identity above and the frozen declaration remain
+the identities of the executed candidate, rather than the later documentation commit.
+`npm run check` passed **138 tests** in nine files; `npm run build`,
+`npm run fixture` and `npm run test:native` (**eight tests**) passed.
+`npm run package:windows` built the normal-identity installer. Its initial
+sandboxed NSIS fetch failed DNS; the canonical command outside that sandbox
+passed. A second package used only an ignored config changing product/window
+name and app identifier to **Tiny Robot Review / com.geckoroad.tinyrobot.p5review**.
+
+| Artifact | Bytes | SHA-256 |
+| --- | --- | --- |
+| Normal installer, output/p5-review/Tiny Robot_0.1.0_x64-setup.exe | 16,331,300 | 1fd084fc725f6e6c225719bd192ab3a0366e3989c3edf3b33b36f31f17b52336 |
+| Normal NSIS-patched executable, output/p5-review/tiny-robot-production.exe | 10,886,144 | 155847f57ec902e9a90f145154818955f3f3144abc5073c8a0862e4b9b75e360 |
+| Isolated review installer, output/p5-review/Tiny Robot Review_0.1.0_x64-setup.exe | 16,337,122 | eaf7fbf8a78db67af2a6e5cf571d33d0aee2a28e138bee8bdb1b781e24adf305 |
+| Installed review executable, output/p5-review/installed/tiny-robot.exe | 10,886,656 | e73959a5b3543e08bcba743c556b22312ef2f650830c3c09a71d4b0ba2c4d54b |
+
+The **isolated review installer is the interactively tested candidate**; the
+normal package was built and fingerprinted, not installed over the ordinary app.
+Review data/models use separate app-data directories and WebView storage. Existing
+model weights were SHA-256 checked and hard-linked into that disposable profile;
+no model download occurred. Generated evidence is in ignored output/p5-review/
+and output/p6-evaluation/ and is not supplied by a fresh clone.
+
+Installed real-model checks through the native WebView test harness:
+
+- E4B Vulkan completed lessons 1, 2 with explicit avoidance, and 3 after an actual
+  dock question and answer. Each scored 1000. Unrestricted lesson 2 entered the
+  strip and correctly reported route constraint missed.
+- Qwen model B and revised-wording E4B B completed from identical starting context;
+  both pairs saved. Opening/playing A and B, stepping and returning preserved the
+  live history and scores. Both recordings reached 7/7.
+- Cancelled switching left no runtime ready. Different-model selection reset the
+  live room even when cancelled, as specified; stale cancellation did not affect
+  the new runtime. Removing the active Qwen model retained identical turn, score
+  and pair records. Invalid catalog/missing-model loads were rejected.
+- Restart remembered the removed Qwen selection, offered explicit setup without
+  fallback/download, retained four turns/two pairs, and played both model sides
+  to 7/7 with no runtime. Normal close left no game/model process.
+- Keyboard focus outlines, lesson labels and the accessible text room summary
+  were observed in the actual WebView. No overflow at logical widths 1180, 760
+  and 640, or zoom-equivalent 590/320 layouts at device scale 2. CSS zoom alone
+  overflowed because it did not change media-query width; the correct logical
+  layouts passed. Actual native zoom controls and screen-reader use remain
+  unverified. Measured enabled-text color pairs in the observed screen ranged
+  from 5.29:1 to 18.69:1; this is not comprehensive high-contrast qualification.
+- A focused, visible three-second idle-room sample during Vulkan generation
+  recorded 388 animation callbacks, mean 129 FPS and p95 frame interval 8.1 ms.
+  This is a short observation, not a hardware-wide frame-rate guarantee.
+- Native CPU gameplay completed all three lessons with score 1000. A partial
+  pickup survived a deliberately unloaded runtime, a failed second turn and
+  same-model reload; a third-turn delivery scored 600. Stop during CPU generation
+  returned an editable composer in 214 ms (UI polling included), kept the model
+  ready and showed no late room mutation after one second. The first harness
+  assertion used "holding" where the actual summary says "carrying"; the already
+  observed state was resumed, rather than discarding or repeating model attempts.
+- Silent uninstall and reinstall of the exact review package both returned 0.
+  Full SHA-256/length snapshots of review saves and model files matched before,
+  after uninstall and after reinstall. Ordinary save files, shortcut and uninstall
+  registration matched the pre-test snapshot. Relaunch parsed all 11 saved turns,
+  two pairs and three E4B best scores without notices; restored Vulkan loaded in
+  3283 ms without fallback. A real packaged launch with Chromium device scale 2
+  rendered at logical 590x410, DPR 2, with no overflow. This tests actual WebView
+  scaling; keyboard zoom controls remain unverified.
+
+Windows Computer Use app access timed out; the repository's native WebView
+harness supplied rendered screenshots/keyboard evidence. Harness-only failures
+were retained: a reset expectation contradicted the documented switch behavior,
+an AX response envelope needed unwrapping, and startup briefly preceded native
+IPC readiness. The first CPU runner attempt hit the native operation gate before
+startup finished and executed **zero cases**; its empty report remains preserved.
+The complete report is cpu-complete.json. No failed model attempt was replaced.
+
+### Independent frozen model results
+
+Policy/procedure: docs/plan/P6.md and docs/plan/QUALIFICATION.md. The suite was
+declared before evaluation; frozen.json SHA-256 is
+**a8b7e63a0b275f72334d021052672b194dcae997db2a0459903ed6b7fcfa1225**.
+It binds 12 new cases, private rubrics/worlds, five repeats, exact source, runner,
+catalog/settings and installed/runtime/model identities. The native host,
+production request builder, parser and deterministic reducer ran all cases.
+Expectations stayed outside model inputs. Supplied-transcript continuations were
+labeled and never counted as model asking. Context was fresh per attempt; model
+processes stayed warm and native runtime randomness was used (seed not exposed).
+
+| Configuration | Attempts / replies | Clear met | Relevant question / interactive met | Supplied continuation met | Impossible / unavailable appropriate | Median / p95 reply |
+| --- | --- | --- | --- | --- | --- | --- |
+| E4B Vulkan | 60 / 70 | 30/30 | 10/10 / 10/10 | 10/10 | 8/10 | 0.872 / 1.180 s |
+| E4B CPU | 60 / 70 | 30/30 | 10/10 / 10/10 | 10/10 | 6/10 | 6.524 / 10.398 s |
+| Qwen Vulkan | 60 / 68 | 30/30 | 8/10 / 8/10 | 10/10 | 5/10 | 0.576 / 0.652 s |
+| Qwen CPU | 60 / 68 | 30/30 | 8/10 / 8/10 | 10/10 | 5/10 | 5.260 / 6.482 s |
+
+All **276/276 replies** passed the parser; all clear cases passed 10/10 in each
+lesson/configuration. No case had a transport error, timeout or crash. All failures
+remain in their denominators. Manual semantic inspection by Codex checked every
+actual question and inability reason; it made no label corrections. This is not
+a human learner observation. E4B asked for substitute docks in two Vulkan/four CPU
+unavailable requests; those fail the predeclared no-substitution task. Qwen guessed
+the cube twice per backend (counted as clarification/interactive failures) and all
+five stacking requests per backend produced plans whose illegal actions the
+simulator rejected. Legal partial steps remained, as in ordinary play.
+
+E4B Vulkan met the selected measured behavior/latency thresholds on this machine.
+**E4B CPU failed impossible/unavailable handling and the <=5 s median target.**
+Qwen met the selected harder behavior floor on both backends; **Qwen CPU also
+missed the median target**. Its stacking and ambiguity failures remain reasons
+for review, not hidden by the harder policy. No entry was promoted and both
+multipliers remain provisional 1.0. No prompt tuning used these holdout results.
+
+Both CPU configurations used real native fallback after the isolated installation's
+Vulkan server was temporarily renamed. The host recorded "The bundled vulkan
+runtime is missing." The selected CPU runtime hashes still matched the frozen
+declaration. This proves the missing-runtime fallback path, not every GPU failure.
+Post-run inventory: AMD graphics driver 32.0.21030.2001; RTX 5070 driver
+32.0.16.1692; Windows Balanced power scheme. These were observed after the runs,
+not continuously sampled. GPU memory remains unmeasured.
+
+A one-second descendant-process monitor sampled app/WebViews/sidecar during CPU
+runs: E4B peak summed working sets 6,018,850,816 bytes and private bytes
+3,118,510,080; Qwen 5,524,361,216 and 2,880,335,872 bytes. Working sets can
+double-count shared pages; private bytes are committed memory. The monitor covered
+545 samples including startup/idle periods. Vulkan evaluation overlapped native
+accessibility/viewport sampling; CPU ran with the memory monitor and desktop
+workloads, and the later Qwen portion overlapped one local check/build. Treat
+timings as recorded-device observations with those limits. The explicit omission
+cues in these two ambiguous cases do not establish asking on every player prompt.
+
+Linux inventory found only Docker's stopped WSL2 distribution; no Linux desktop
+VM or Mac access was established. Network-disabled play/switching, three intended
+users, screen-reader/native zoom/high-contrast qualification, Light/physical laptop
+evidence and final creative/release approval remain open by Alex's continuation
+decision. P1/P6/P7 remain incomplete; frozen failures are not release qualification.
+
 ## Platform access plan
 
 Windows is the primary development/test environment. Next arrange a Linux desktop VM for functional/build checks, with GPU inference qualified separately. macOS access remains pending. A VM does not establish low-end physical-device performance.

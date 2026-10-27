@@ -1,5 +1,6 @@
 import { createAttempt, reduce } from "./attempt.ts";
 import type { Attempt } from "./attempt.ts";
+import { DECODING } from "../inference/contract.ts";
 import { buildRequest } from "../inference/request.ts";
 import type { Exchange } from "../inference/request.ts";
 import { sameSettings } from "../inference/settings.ts";
@@ -11,8 +12,9 @@ import type { EvidenceTurn, TurnRecord } from "../storage/records.ts";
 
 export type ComparisonMode = "prompt" | "model";
 export type ComparableTurn = EvidenceTurn & { version: 3; settings: NonNullable<EvidenceTurn["settings"]> };
+// A new run uses the current grammar, so only turns decoded with it compare.
 export function comparable(t: TurnRecord): t is ComparableTurn {
-  return t.version === 3 && t.settings !== undefined && sameRequestContract(t) && supportedTurn(t);
+  return t.version === 3 && t.settings !== undefined && t.settings.decoding === DECODING && sameRequestContract(t) && supportedTurn(t);
 }
 export function comparisonLesson(t: ComparableTurn) {
   const info = savedLesson(t.lessonId, t.lessonVersion), evaluator = savedEvaluator(t.evaluator.id, t.evaluator.version, t.card);
@@ -42,7 +44,7 @@ const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b
 export function pairMismatch(a: ComparableTurn, b: ComparableTurn, mode: ComparisonMode): string | null {
   if (a.lessonId !== b.lessonId || a.lessonVersion !== b.lessonVersion || a.turn !== b.turn || a.goal !== b.goal ||
       !equal(a.evaluator, b.evaluator) || !equal(a.card, b.card) || !equal(a.startWorld, b.startWorld) || !equal(a.factsBefore, b.factsBefore) ||
-      a.promptVersion !== b.promptVersion || a.protocol !== b.protocol || b.suppliedExchanges !== a.transcript.length || !transcriptStartsWith(b.transcript, a.transcript))
+      a.promptVersion !== b.promptVersion || a.protocol !== b.protocol || a.settings.decoding !== b.settings.decoding || b.suppliedExchanges !== a.transcript.length || !transcriptStartsWith(b.transcript, a.transcript))
     return "The starting room, lesson evidence or supplied context differs.";
   if (mode === "model") return a.instruction !== b.instruction || a.model.id === b.model.id ? "Model comparison requires identical wording and different models." : null;
   return a.model.id !== b.model.id || a.model.sha256 !== b.model.sha256 || a.model.backend !== b.model.backend ||

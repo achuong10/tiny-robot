@@ -704,6 +704,39 @@ users, screen-reader/native zoom/high-contrast qualification, Light/physical lap
 evidence and final creative/release approval remain open by Alex's continuation
 decision. P1/P6/P7 remain incomplete; frozen failures are not release qualification.
 
+## Review fixes, October 27
+
+Changes after a full-repository review of 531b72c:
+- Live play requires the selected model to be the one running. Closing a
+  comparison reloads the selected model or unloads the other one, so a turn,
+  its saved model identity and its best score cannot name a model that did not
+  play. The toolbar badge names the running model; a turn whose runtime differs
+  from the selected model is not saved.
+- Comparison asks the host for the current runtime before each run and after a
+  failed reply, so a stopped runtime is not reused. A B run that ends with a
+  runtime error is shown but not saved automatically; the player may save it.
+- Decoding **compact/2** replaces compact/1. The grammar no longer admits text
+  the parser rejects: escapes for control characters other than `\n`, blank or
+  whitespace-led text, and repeated IDs (ID lists now follow room order). Saved
+  compact/1 turns and pairs still load and replay, but cannot start a new
+  comparison. The October 26 frozen P6 evaluation used compact/1; its manifest
+  no longer matches the catalog settings and does not describe compact/2.
+- A saved record that exists but cannot be read at startup (locked, denied or
+  not set aside) is left untouched; writes to it are refused until restart.
+  Non-UTF-8 records are set aside like other unreadable records.
+- During a download, the setup card names the model being downloaded.
+- `npm run check`: TypeScript, 150 tests and plan-link checks passed.
+  `npm run build`, `npm run fixture`, `npm run test:native` (12 tests) and
+  `npm run build:desktop` passed. Grammar tests assert compact/2 admits only
+  parser-accepted replies; three grammar mutants and a store-protection mutant
+  were each caught.
+- `npm run smoke:inference -- --config gemma4-e4b-vulkan --repeats 1`, P1 and P4
+  sets: llama.cpp b11669 accepted the grammar; 16/16 replies parsed and all 11
+  cases passed (one repeat each, development observation, uncommitted tree).
+- Not verified: the native UI flows (comparison close, download card, refused
+  saves) were not driven in the app, and no packaged or CPU-backend run was
+  repeated.
+
 ## Platform access plan
 
 Windows is the primary development/test environment. Next arrange a Linux desktop VM for functional/build checks, with GPU inference qualified separately. macOS access remains pending. A VM does not establish low-end physical-device performance.

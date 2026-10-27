@@ -134,6 +134,13 @@ export function App() {
   const historyList = useRef<HTMLOListElement>(null);
 
   const model: CatalogModel | undefined = hostState?.catalog.find(m => m.id === selectedId);
+  // Live play needs the selected model itself running: a comparison can leave
+  // another model loaded, and turns and scores must name the model that played.
+  const live = setup === "ready" && runtime !== null && runtime.modelId === selectedId;
+  const running: CatalogModel | undefined = hostState?.catalog.find(m => m.id === runtime?.modelId);
+  // During a download the setup card describes the model being fetched, which
+  // the Models panel may have started for a model other than the selected one.
+  const setupModel = setup === "downloading" && download ? hostState?.catalog.find(m => m.id === download.id) ?? model : model;
 
   // Startup: host state, saved records, and the installed model if there is one.
   const refresh = useCallback(async () => { const st = await host.state(); setHostState(st); return st; }, []);
@@ -255,6 +262,7 @@ export function App() {
     const completedRuntime = turnRuntime.current;
     if (s.outcome === null || !shown || saved.current === s.attemptId || s.attemptId === 0 || !completedRuntime || !model || !hostState) return;
     saved.current = s.attemptId;
+    if (completedRuntime.modelId !== model.id) { setNotice("This turn was not saved: it did not run on the selected model."); return; }
     const at = new Date().toISOString();
     const record = evidenceTurn({ ...s, outcome: s.outcome }, lesson, { id: newId(), sessionId: lessonSession.current, at, score,
       model: { id: model.id, name: model.name, sha256: model.sha256, backend: completedRuntime.backend, runtimeBuild: hostState.runtimeBuild, multiplier: model.multiplier },
@@ -287,7 +295,7 @@ export function App() {
   }, [s.turns, s.transcript.length, replay?.record.id]);
 
   const run = () => {
-    if (!runtime || met || busy || instruction.trim() === "") return;
+    if (!live || !runtime || met || busy || instruction.trim() === "") return;
     turnRuntime.current = runtime;
     setReplay(null); timings.current = [];
     dispatch({ type: "run", instruction, requestId: newId() });
@@ -328,7 +336,6 @@ export function App() {
     setTimeout(() => (met ? primary.current : instructionBox.current ?? primary.current)?.focus(), 0);
   };
 
-  const live = setup === "ready" && runtime !== null && runtime.modelId === selectedId;
   const replayWorld = replay ? replayShown(replay) : null;
   const roomWorld = replayWorld ?? s.world;
   const replayFinished = replay !== null && finishedReplay(replay, settled);
@@ -384,12 +391,20 @@ export function App() {
     pairWrites.current = nextWrite; return nextWrite;
   };
   const savePair = (pair: Comparison) => mutatePairs(current => addComparison(current, pair));
-  if (comparison && hostState) return <div className="app"><header className="topbar"><span className="brand">Tiny Robot</span><span>Comparison</span><span className="badge">{runtime ? hostState.catalog.find(m => m.id === runtime.modelId)?.name : "No model loaded"}</span></header>
+  const refreshRuntime = async () => { const state = await refresh(); setRuntime(state.runtime); return state.runtime; };
+  // Back from a comparison: restore the selected model, or unload the other
+  // one, so the live room never plays a model it would record as another.
+  const closeComparison = async () => {
+    let state = await refresh();
+    if (state.runtime?.modelId !== selectedRef.current && state.installed.includes(selectedRef.current)) { await loadModel(selectedRef.current, true); state = await refresh(); }
+    if (state.runtime && state.runtime.modelId !== selectedRef.current) { await host.unload(); state = await refresh(); }
+    setRuntime(state.runtime); setSetup(state.runtime ? "ready" : "choose"); setComparison(null);
+    setTimeout(() => (met ? primary.current : instructionBox.current ?? primary.current)?.focus(), 0);
+  };
+  if (comparison && hostState) return <div className="app"><header className="topbar"><span className="brand">Tiny Robot</span><span>Comparison</span><span className="badge">{running?.name ?? "No model loaded"}</span></header>
     <ComparisonPanel source={comparison.source} pair={comparison.pair} catalog={hostState.catalog} installed={hostState.installed}
-      runtime={runtime} runtimeBuild={hostState.runtimeBuild} reduced={reduced} canSave={pairs.pairs.length < 5} load={id => loadModel(id, true)} cancelLoad={async () => { if (loadOperation.current) await host.cancelLoad(loadOperation.current); }} onSave={savePair}
-      onClose={async () => { const state = await refresh(); setRuntime(state.runtime); setSetup(state.runtime ? "ready" : "choose");
-        if (state.runtime?.modelId !== selectedId && state.installed.includes(selectedId)) await loadModel(selectedId, true); setComparison(null);
-        setTimeout(() => (met ? primary.current : instructionBox.current ?? primary.current)?.focus(), 0); }} /></div>;
+      runtime={runtime} runtimeBuild={hostState.runtimeBuild} reduced={reduced} canSave={pairs.pairs.length < 5} load={id => loadModel(id, true)} refreshRuntime={refreshRuntime}
+      cancelLoad={async () => { if (loadOperation.current) await host.cancelLoad(loadOperation.current); }} onSave={savePair} onClose={closeComparison} /></div>;
 
   return <div className="app">
     <header className="topbar">
@@ -402,7 +417,7 @@ export function App() {
         <span className="lesson-title"><span className="lesson">{replay ? "Replay · " : ""}{view.number === null ? "" : `0${view.number} / `}{view.title}</span>
           <span id="lesson-note" className="lesson-note">{pickerNote}</span></span>
       </div>
-      <div className="model-toolbar"><span className="badge">{replay ? `Replay · ${replay.record.model.name}` : runtime && model ? `${model.name} · ${runtime.backend === "vulkan" ? "Graphics card" : "Processor"} · ×${model.multiplier.toFixed(1)}` : "No model loaded"}</span>
+      <div className="model-toolbar"><span className="badge">{replay ? `Replay · ${replay.record.model.name}` : runtime && running ? `${running.name} · ${runtime.backend === "vulkan" ? "Graphics card" : "Processor"} · ×${running.multiplier.toFixed(1)}` : "No model loaded"}</span>
         {isNative() && <button className="link" disabled={busy || replay !== null || modelWorking} onClick={() => setManage(x => !x)}>Models</button>}</div>
     </header>
     {notice && <p className="notice" role="status">{notice} <button className="link" onClick={() => setNotice(null)}>Dismiss</button></p>}
@@ -465,7 +480,7 @@ export function App() {
             <button ref={replayBack} className="secondary" onClick={leaveReplay}>Back to the live room</button>
           </div>
           <p className="hint">Replaying saved actions on this computer. No model request is sent.</p>
-        </> : setup !== "ready" ? <SetupPanel setup={setup} model={model} installed={!!model && !!hostState?.installed.includes(model.id)} download={download}
+        </> : !live ? <SetupPanel setup={setup} model={setupModel} installed={!!setupModel && !!hostState?.installed.includes(setupModel.id)} download={download}
           error={setupError} onDownload={() => void startDownload()} onCancel={() => { if (downloadOperation.current) void host.cancelDownload(downloadOperation.current); if (loadOperation.current) void host.cancelLoad(loadOperation.current); }} onLoad={() => model && void loadModel(model.id)} primary={primary} />
         : s.phase === "clarifying" && s.question ? <>
           <div className="prompt-row">
@@ -540,7 +555,7 @@ export function App() {
                 <button className="link" disabled={busy || modelWorking || replay !== null || !comparable(t)} onClick={() => { if (comparable(t)) setComparison({ source: t }); }}>Compare</button></div>
             </li>;
           })}</ul>}
-        <p className="fine">Older turns replay as before. Exact comparison needs a new turn with recorded model settings.</p>
+        <p className="fine">Older turns replay as before. Exact comparison needs a turn recorded with the current model settings and decoding.</p>
         <h2>Saved comparisons · {pairs.pairs.length} / 5</h2>
         {pairs.pairs.length === 0 ? <p>Choose Compare on a new saved turn. Pairs stay after recent history is trimmed or a model is removed.</p> : <ul className="turns">{pairs.pairs.map(pair => <li key={pair.id}><span>{pair.mode === "prompt" ? "Wording" : "Model"} · {pair.a.model.name} / {pair.b.model.name}</span><div className="controls">
           <button className="link" disabled={busy || modelWorking || replay !== null} onClick={() => setComparison({ source: pair.a, pair })}>Open pair</button>

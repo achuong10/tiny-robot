@@ -134,22 +134,47 @@ export function replySchema(observation: Observation): object {
 // whitespace outside strings. The runtime's own schema conversion allows
 // indentation, which Gemma 4 uses and which roughly doubles reply tokens.
 // This grammar is the shipped decoding (adopted October 24; see docs/verification.md).
+// compact/2 (October 27) admits only replies parseReply accepts: no escapes
+// for control characters other than \n, a first character that is neither
+// whitespace nor a newline, and ID lists without repeats (in room order).
+// compact/1 allowed those three and stays valid on saved turns.
+export const DECODING = "compact/2";
 type SchemaNode = Readonly<{
   oneOf?: readonly SchemaNode[]; const?: unknown; enum?: readonly unknown[]; type?: string;
   minLength?: number; maxLength?: number; items?: SchemaNode; minItems?: number; maxItems?: number;
-  properties?: Readonly<Record<string, SchemaNode>>;
+  uniqueItems?: boolean; properties?: Readonly<Record<string, SchemaNode>>;
 }>;
 const literal = (s: string): string => `"${s.replace(/[\\"]/g, c => `\\${c}`)}"`;
 const json = (v: unknown): string => literal(JSON.stringify(v));
 
+// JSON string characters whose decoded text parseReply accepts. Escapes give
+// only quote, backslash, slash, newline or a non-control code unit.
+const HEX = "[0-9a-fA-F]";
+const CHAR = String.raw`[^"\\\x7F\x00-\x1F] | "\\" (["\\/n] | "u" ([1-9a-fA-F] ${HEX}{3} | "0" [1-9a-fA-F] ${HEX}{2} | "00" ([2-689a-fA-F] ${HEX} | "7" [0-9a-eA-E])))`;
+// A first character that String.prototype.trim keeps, so text is never blank.
+const LEAD = String.raw`[^"\\\x7F\x00-\x20\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF] | "\\" ["\\/]`;
+
 export function compactGrammar(schema: object): string {
+  const rules: string[] = [];
+  // Distinct items in enum order: a list of at most `max` items, each after the previous one.
+  const distinct = (items: readonly string[], max: number): string => {
+    const name = `ids${rules.length}`, ref = (i: number, k: number) => `${name}-${i}-${k}`;
+    for (let i = items.length - 1; i >= 0; i--) for (let k = 1; k <= max; k++) {
+      const first = k > 1 && i + 1 < items.length ? `${items[i]} ("," ${ref(i + 1, k - 1)})?` : `${items[i]}`;
+      rules.push(`${ref(i, k)} ::= ${i + 1 < items.length ? `${first} | ${ref(i + 1, k)}` : first}`);
+    }
+    return `"[" ${ref(0, max)}? "]"`;
+  };
   const node = (s: SchemaNode): string => {
     if (s.oneOf) return `(${s.oneOf.map(node).join(" | ")})`;
     if ("const" in s) return json(s.const);
     if (s.enum) return `(${s.enum.map(json).join(" | ")})`;
-    if (s.type === "string" && s.maxLength !== undefined) return `"\\"" char{${s.minLength ?? 0},${s.maxLength}} "\\""`;
+    if (s.type === "string" && s.maxLength !== undefined && (s.minLength ?? 0) >= 1)
+      return `"\\"" lead char{${(s.minLength ?? 1) - 1},${s.maxLength - 1}} "\\""`;
     if (s.type === "array" && s.maxItems === 0) return `"[]"`;
-    if (s.type === "array" && s.items && s.maxItems !== undefined) {
+    if (s.type === "array" && s.uniqueItems && s.items?.enum && s.maxItems !== undefined && (s.minItems ?? 0) === 0)
+      return distinct(s.items.enum.map(json), Math.min(s.maxItems, s.items.enum.length));
+    if (s.type === "array" && s.items && s.maxItems !== undefined && !s.uniqueItems) {
       const item = node(s.items), min = s.minItems ?? 0, rest = `("," ${item}){${Math.max(0, min - 1)},${s.maxItems - 1}}`;
       return min > 0 ? `"[" ${item} ${rest} "]"` : `"[" (${item} ${rest})? "]"`;
     }
@@ -157,6 +182,6 @@ export function compactGrammar(schema: object): string {
       return `"{" ${Object.entries(s.properties).map(([k, v]) => `${literal(`${JSON.stringify(k)}:`)} ${node(v)}`).join(` "," `)} "}"`;
     throw new Error(`compactGrammar: unsupported schema node ${JSON.stringify(s).slice(0, 80)}`);
   };
-  return `root ::= ${node(schema as SchemaNode)}\n` +
-    String.raw`char ::= [^"\\\x7F\x00-\x1F] | "\\" (["\\/bfnrt] | "u" [0-9a-fA-F]{4})` + "\n";
+  const root = node(schema as SchemaNode);
+  return [`root ::= ${root}`, ...rules, `lead ::= ${LEAD}`, `char ::= ${CHAR}`].join("\n") + "\n";
 }

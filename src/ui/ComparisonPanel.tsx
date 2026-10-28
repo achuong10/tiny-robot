@@ -26,7 +26,8 @@ const describeWorld = (w: World) => [`Robot at (${w.robot.x}, ${w.robot.y}). Ene
 export function ComparisonPanel(p: Readonly<{
   source: ComparableTurn; pair?: Comparison | undefined; catalog: readonly CatalogModel[]; installed: readonly string[];
   runtime: RuntimeInfo | null; runtimeBuild: string; reduced: boolean;
-  load: (id: string) => Promise<RuntimeInfo | null>; onClose: () => Promise<void>; onSave: (pair: Comparison) => Promise<void>;
+  load: (id: string) => Promise<RuntimeInfo | null>; refreshRuntime: () => Promise<RuntimeInfo | null>;
+  onClose: () => Promise<void>; onSave: (pair: Comparison) => Promise<void>;
   cancelLoad: () => Promise<void>;
   canSave: boolean;
 }>) {
@@ -63,13 +64,16 @@ export function ComparisonPanel(p: Readonly<{
     sent.current = pending.ticket.requestId;
     const current = epoch.current;
     setTransport(true);
+    // A failed reply may have stopped the runtime; learn its actual state.
+    const recheck = () => { void p.refreshRuntime().catch(() => {}); };
     const work = host.generate(info.runtime.sessionId, pending.request, pending.request.maxOutputTokens, pending.ticket.requestId).then(g => {
+      if (g.status !== "ok") recheck();
       if (current !== epoch.current) return;
       timings.current.push(g);
       setAttempt(s => s && (g.status === "ok" ? reduce(s, { type: "reply", ticket: pending.ticket, raw: g.content })
         : g.status === "timeout" ? reduce(s, { type: "timeout", ticket: pending.ticket })
         : reduce(s, { type: "failure", ticket: pending.ticket, message: g.error ?? "Generation stopped." })));
-    }).catch(e => { if (current === epoch.current) setAttempt(s => s && reduce(s, { type: "failure", ticket: pending.ticket, message: String(e) })); })
+    }).catch(e => { recheck(); if (current === epoch.current) setAttempt(s => s && reduce(s, { type: "failure", ticket: pending.ticket, message: String(e) })); })
       .finally(() => { setTransport(false); flight.current = null; });
     flight.current = work;
   }, [attempt]);
@@ -94,7 +98,10 @@ export function ComparisonPanel(p: Readonly<{
     if (!comparable(b)) { setError("The comparison could not be recorded."); return; }
     const result: Comparison = { id: uid(), at: b.at, mode, a, b };
     setPair(result); setSide("b"); setIndex(b.frames.length); setPlaying(false); setAttempt(null);
-    void persist(result);
+    // A runtime error describes the transport, not the model's reply; keep it
+    // out of the five saved pairs unless the player chooses to save it.
+    if (b.outcome.kind === "runtime_error") setError("B stopped with a model error, so this pair was not saved. Save it only to keep that error as the result.");
+    else void persist(result);
   }, [attempt, settled, transport, closing]);
 
   const start = async () => {
@@ -104,7 +111,9 @@ export function ComparisonPanel(p: Readonly<{
     setError(null); setStarting(true);
     const current = ++epoch.current;
     const work = (async () => {
-      const runtime = p.runtime?.modelId === model.id ? p.runtime : await p.load(model.id);
+      // Ask the host: the runtime this panel last saw may have stopped since.
+      const fresh = await p.refreshRuntime();
+      const runtime = fresh?.modelId === model.id ? fresh : await p.load(model.id);
       if (current !== epoch.current) return;
       if (!runtime) throw Error("No model is ready. Return to the room to recover.");
       const mismatch = runMismatch(a, mode, model, runtime, p.runtimeBuild);
@@ -162,7 +171,7 @@ export function ComparisonPanel(p: Readonly<{
       <p className="comparison-label">{pair.mode === "prompt" ? "Wording comparison" : "Model comparison"} · Matched starting request context.
         {extraExchanges(pair.a, pair.b) ? " Additional follow-up exchanges differed; this is an interactive outcome comparison." : " Supplied transcript stayed the same."}
         {saved ? " Saved on this computer." : " Not saved yet."}</p>
-      {!saved && <button className="secondary" disabled={saving} onClick={() => void persist(pair)}>Retry saving pair</button>}
+      {!saved && <button className="secondary" disabled={saving} onClick={() => void persist(pair)}>Save pair</button>}
     </>}
     <section className="comparison-room" aria-label="Comparison room"><RoomView world={world} animate={!!attempt || playing} mood={attempt?.phase === "generating" ? "waiting" : attempt?.phase === "clarifying" ? "questioning" : "idle"}
       speed={1} reducedMotion={p.reduced} bubble={attempt?.question?.question ?? null} stopSignal={stopSignal}

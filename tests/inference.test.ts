@@ -1,5 +1,9 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { compactGrammar, LIMITS, parseReply, replySchema } from "../src/inference/contract.ts";
+import { compactGrammar, DECODING, LIMITS, parseReply, replySchema } from "../src/inference/contract.ts";
+import { firstRoom } from "../src/lessons/first-room.ts";
+import { markedStrip } from "../src/lessons/marked-strip.ts";
 import { buildRequest, RULES } from "../src/inference/request.ts";
 import { observe } from "../src/lessons/observation.ts";
 import { createAttempt, pendingRequest, reduce } from "../src/application/attempt.ts";
@@ -64,14 +68,19 @@ describe("reply parser", () => {
   });
 });
 
-// The compact grammar has no recursion, so its root rule maps onto a regex.
+// The compact grammar has no recursion, so expanding its rules into the root
+// gives a regex. Literals are escaped; character classes use the same syntax.
 const grammarRegex = (grammar: string): RegExp => {
-  const root = grammar.split("\n")[0]?.replace(/^root ::= /, "") ?? "";
-  const char = String.raw`(?:[^"\\\x7F\x00-\x1F]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))`;
-  const source = root.replace(/"((?:[^"\\]|\\.)*)"|char|\(|\s+/g, (m, lit: string | undefined) =>
-    lit !== undefined ? lit.replace(/\\(.)/g, "$1").replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : m === "char" ? char : m === "(" ? "(?:" : "");
-  return new RegExp(`^${source}$`);
+  const rules = new Map(grammar.trim().split("\n").map(line => {
+    const [name, body] = line.split(" ::= ");
+    return [name ?? "", body ?? ""] as const;
+  }));
+  const expand = (body: string): string => body.replace(/"((?:[^"\\]|\\.)*)"|\[(?:[^\]\\]|\\.)*\]|[A-Za-z][A-Za-z0-9-]*|\(|\s+/g,
+    (m, lit: string | undefined) => lit !== undefined ? lit.replace(/\\(.)/g, "$1").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+      : m.startsWith("[") ? m : m === "(" ? "(?:" : /^\s+$/.test(m) ? "" : `(?:${expand(rules.get(m) ?? `MISSING-${m}`)})`);
+  return new RegExp(`^${expand(rules.get("root") ?? "")}$`, "u");
 };
+const lessonObservation = (l: Lesson) => observe(l.info.create(), l.info.zoneDescriptions);
 
 describe("compact grammar", () => {
   const regex = grammarRegex(compactGrammar(replySchema(observation)));
@@ -81,14 +90,62 @@ describe("compact grammar", () => {
   });
   it("accepts the compact form of each valid reply kind", () => {
     for (const reply of [plan, { kind: "clarify", question: "Which cube: \"A\" or B?", optionIds: ["cube-a", "cube-b"] },
-      { kind: "clarify", question: "Which?", optionIds: [] }, { kind: "cannot_complete", reason: "The robot cannot stack cubes." }])
+      { kind: "clarify", question: "Which?", optionIds: [] }, { kind: "cannot_complete", reason: "The robot cannot stack cubes." },
+      { kind: "cannot_complete", reason: "Line one\nline two, café 🤖 é / \\ done." }])
       expect(JSON.stringify(reply)).toMatch(regex);
+    expect('{"kind":"cannot_complete","reason":"caf\\u00e9 \\u2028 \\/"}').toMatch(regex);
   });
   it("rejects indentation, unknown IDs and over-long lists", () => {
     expect(JSON.stringify(plan, null, 2)).not.toMatch(regex);
     expect(JSON.stringify({ ...plan, actions: [{ kind: "pick_up", objectId: "cube-z" }] })).not.toMatch(regex);
     expect(JSON.stringify({ ...plan, actions: Array(13).fill(plan.actions[1]) })).not.toMatch(regex);
     expect(JSON.stringify({ kind: "cannot_complete", reason: "x".repeat(LIMITS.text + 1) })).not.toMatch(regex);
+  });
+  // compact/2: the grammar no longer offers replies the parser would reject.
+  it.each([
+    ["a tab escape", '{"kind":"cannot_complete","reason":"a\\tb"}'],
+    ["a carriage return escape", '{"kind":"cannot_complete","reason":"a\\rb"}'],
+    ["a control code escape", '{"kind":"cannot_complete","reason":"a\\u0007b"}'],
+    ["a delete escape", '{"kind":"cannot_complete","reason":"a\\u007Fb"}'],
+    ["blank text", '{"kind":"cannot_complete","reason":" "}'],
+    ["blank text after a newline", '{"kind":"cannot_complete","reason":"\\n"}'],
+    ["repeated options", '{"kind":"clarify","question":"Which?","optionIds":["cube-a","cube-a"]}'],
+  ])("rejects %s, as the parser does", (_name, raw) => {
+    expect(raw).not.toMatch(regex);
+    expect(parseReply(raw, observation).ok).toBe(false);
+  });
+  it("starts text with a visible character, which keeps trimmed text non-empty", () => {
+    for (const lead of ["\\n", " ", "\u00a0", "\u3000", "\ufeff"])
+      expect(`{"kind":"cannot_complete","reason":"${lead}Why"}`).not.toMatch(regex);
+  });
+  it("lists options without repeats, in room order", () => {
+    const options = (ids: readonly string[]) => JSON.stringify({ kind: "clarify", question: "Which?", optionIds: ids });
+    for (const ids of [["cube-a"], ["dock-1"], ["cube-a", "cube-b"], ["cube-b", "dock-1"], ["cube-a", "cube-b", "dock-1"]])
+      expect(options(ids)).toMatch(regex);
+    expect(options(["cube-b", "cube-a"])).not.toMatch(regex);
+    expect(options(["cube-a", "cube-b", "dock-1", "dock-1"])).not.toMatch(regex);
+  });
+  it("admits only replies the parser accepts, in every lesson", () => {
+    const texts = ["Fine.", " lead", "trail ", "\u2028x", "x\ty", "x\u0085y", "\ufeffx", "a\\b", "\"q\"", "é"];
+    for (const lesson of [firstRoom, markedStrip, taskCard]) {
+      const o = lessonObservation(lesson), re = grammarRegex(compactGrammar(replySchema(o)));
+      const ids = [...o.cubes.map(c => c.id), ...o.docks.map(d => d.id), ...o.zones.map(z => z.id)];
+      const lists = [[], ...ids.map(id => [id]), ids, [...ids].reverse(), [ids[0], ids[0]]];
+      const candidates = [
+        ...texts.map(reason => JSON.stringify({ kind: "cannot_complete", reason })),
+        ...lists.map(optionIds => JSON.stringify({ kind: "clarify", question: "Which?", optionIds })),
+        ...lists.map(avoidZoneIds => JSON.stringify({ kind: "plan", interpretation: "Go.", actions: [{ kind: "move_to", targetId: "dock-1", avoidZoneIds }] })),
+      ];
+      let admitted = 0;
+      for (const raw of candidates) if (re.test(raw)) { admitted++; expect(parseReply(raw, o)).toMatchObject({ ok: true }); }
+      expect(admitted).toBeGreaterThan(10);
+    }
+  });
+  it("is the decoding that the native catalog records", () => {
+    const catalog = readFileSync(fileURLToPath(new URL("../src-tauri/src/catalog.rs", import.meta.url)), "utf8");
+    const tags = [...catalog.matchAll(/decoding: "([^"]+)"/g)].map(m => m[1]);
+    expect(tags.length).toBeGreaterThan(0);
+    expect(new Set(tags)).toEqual(new Set([DECODING]));
   });
 });
 

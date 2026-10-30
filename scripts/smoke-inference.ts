@@ -5,10 +5,15 @@
 // observations, not qualification. Usage:
 //   npm run smoke:inference -- [--config light-cpu,balanced-cpu,balanced-vulkan] [--repeats 3] [--set p1|p4]
 // --set p4 runs the declared lesson 2 and 3 development cases (scripts/p4-dev-cases.ts).
+// --set p5 adds strict inability, natural ambiguity and continuation development cases.
+// --set advanced exercises levels 4–6 with context, paired deliveries and combined constraints.
+// --profile skips security/cancel/restart probes; --cases selects a labeled subset.
+// --threads N --threads-batch N --temperature N --prompt-file <JSON> are labeled
+// developer experiments, never shipped settings or qualification evidence.
 import { spawn, spawnSync } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
-import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+import { createHash, randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createConnection, createServer } from "node:net";
 import { cpus, freemem, platform, release, totalmem } from "node:os";
 import { dirname, join } from "node:path";
@@ -23,14 +28,32 @@ import { artifacts, RUNTIME_BUILD } from "./artifacts.ts";
 import { devCases as p1Cases } from "./p1-dev-cases.ts";
 import type { DevCase, ReplyKind } from "./p1-dev-cases.ts";
 import { p4DevCases } from "./p4-dev-cases.ts";
+import { p5DevCases } from "./p5-dev-cases.ts";
+import { qwenDevCases } from "./qwen-dev-cases.ts";
+import { advancedDevCases } from "./advanced-dev-cases.ts";
+import { curriculumDevCases } from "./curriculum-dev-cases.ts";
+import { curriculumCoachedCases } from "./curriculum-coached-cases.ts";
+import { mechanicsDevCases } from "./mechanics-dev-cases.ts";
+import { puzzleDevCases } from "./puzzle-dev-cases.ts";
+import { boundedNumber, profileReplies, promptCandidate } from "./inference-profile.ts";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const arg = (name: string): string | undefined => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : undefined; };
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 const now = () => performance.now();
 
-const SET = arg("set") === "p4" ? "p4" : "p1";
-const devCases: readonly DevCase[] = SET === "p4" ? p4DevCases : p1Cases;
+const SET = arg("set") ?? "p1";
+if (!["p1", "p4", "p5", "qwen", "advanced", "curriculum", "curriculum-coached", "mechanics", "puzzles"].includes(SET)) throw Error("Unknown --set; use p1, p4, p5, qwen, advanced, curriculum, curriculum-coached, mechanics or puzzles");
+const allCases = SET === "puzzles" ? puzzleDevCases : SET === "mechanics" ? mechanicsDevCases : SET === "curriculum-coached" ? curriculumCoachedCases : SET === "curriculum" ? curriculumDevCases : SET === "advanced" ? advancedDevCases : SET === "qwen" ? qwenDevCases : SET === "p5" ? p5DevCases : SET === "p4" ? p4DevCases : p1Cases;
+const caseIds = arg("cases")?.split(",");
+if (caseIds?.some(id => !allCases.some(c => c.id === id))) throw Error("Unknown --cases ID");
+const devCases: readonly DevCase[] = caseIds ? allCases.filter(c => caseIds.includes(c.id)) : allCases;
+const PROFILE = process.argv.includes("--profile");
+const THREADS = boundedNumber(arg("threads"), "threads", 1, 128, true);
+const BATCH_THREADS = boundedNumber(arg("threads-batch"), "threads-batch", 1, 128, true);
+const TEMPERATURE = boundedNumber(arg("temperature"), "temperature", 0, 2);
+const promptFile = arg("prompt-file");
+const promptExperiment = promptFile ? promptCandidate(JSON.parse(readFileSync(promptFile, "utf8"))) : undefined;
 
 // --mode on|low is a labeled experiment outside the planned bounded
 // configuration: model thinking with a capped reasoning budget on top of the
@@ -52,7 +75,7 @@ const qwen3: Family = { name: "Qwen3", modes: ["off", "on"],
   sampling: m => m === "off" ? { temperature: 0.7, top_p: 0.8, top_k: 20, min_p: 0 } : { temperature: 0.6, top_p: 0.95, top_k: 20, min_p: 0 },
   kwargs: m => ({ enable_thinking: m !== "off" }) };
 const gemma4: Family = { name: "Gemma 4", modes: ["off", "on"],
-  sampling: () => ({ temperature: 1.0, top_p: 0.95, top_k: 64 }), kwargs: m => ({ enable_thinking: m !== "off" }) };
+  sampling: () => ({ temperature: 1.0, top_p: 0.95, top_k: 64, min_p: 0.05 }), kwargs: m => ({ enable_thinking: m !== "off" }) };
 // Granite 4.2 thinks by default, so off must be explicit.
 const granite42: Family = { name: "Granite 4.2", modes: ["off", "on", "low"],
   sampling: () => ({ temperature: 1.0, top_p: 0.95 }), kwargs: m => ({ enable_thinking: m !== "off", low_effort: m === "low" }) };
@@ -93,6 +116,8 @@ const portOpen = (port: number) => new Promise<boolean>(resolve => {
 });
 
 type Server = { config: Config; child: ChildProcess; port: number; key: string; base: string; log: string[]; exit: number | null; loadMs: number };
+const activeServers = new Set<Server>();
+let checkpoint = () => {};
 
 // Only these variables reach the runtime: no inherited LLAMA_ARG_* or HF_*
 // settings can enable tools, agents, downloads or other surfaces.
@@ -108,15 +133,19 @@ function runtimeEnv(key: string): NodeJS.ProcessEnv {
 // grammar stack" on b11669) and does not think when enable_thinking is false.
 const runtimeFlags = (config: Config) => MODE !== "off" ? ["--reasoning", "on", "--reasoning-budget", String(REASONING_BUDGET)]
   : config.family === granite42 ? ["--reasoning", "off"] : ["--reasoning", "off", "--reasoning-budget", "0"];
+const threadFlags = [...(THREADS === undefined ? [] : ["--threads", String(THREADS)]),
+  ...(BATCH_THREADS === undefined ? [] : ["--threads-batch", String(BATCH_THREADS)])];
+const sampling = (config: Config) => ({ ...config.family.sampling(MODE), ...(TEMPERATURE === undefined ? {} : { temperature: TEMPERATURE }) });
 
 async function launch(config: Config, port: number): Promise<Server> {
   const key = randomBytes(32).toString("hex");
   const binary = join(root, artifact(config.runtime).path, "llama-server.exe");
   const args = ["-m", join(root, artifact(config.model).path), "--host", "127.0.0.1", "--port", String(port),
     "-c", String(CONTEXT), "-np", "1", "--no-webui", "--offline", "--timeout", "120", ...config.extra,
-    ...runtimeFlags(config)];
+    ...runtimeFlags(config), ...threadFlags];
   const child = spawn(binary, args, { env: runtimeEnv(key), stdio: ["ignore", "pipe", "pipe"], windowsHide: true, shell: false });
   const server: Server = { config, child, port, key, base: `http://127.0.0.1:${port}`, log: [], exit: null, loadMs: 0 };
+  activeServers.add(server);
   const collect = (chunk: Buffer) => { server.log.push(...chunk.toString("utf8").split(/\r?\n/).filter(Boolean)); if (server.log.length > 2000) server.log.splice(0, server.log.length - 2000); };
   child.stdout?.on("data", collect); child.stderr?.on("data", collect);
   child.on("exit", code => { server.exit = code ?? -1; });
@@ -126,6 +155,7 @@ async function launch(config: Config, port: number): Promise<Server> {
     try { if ((await fetch(`${server.base}/health`, { signal: AbortSignal.timeout(1000) })).status === 200) { server.loadMs = now() - started; return server; } } catch { /* still starting */ }
     await sleep(100);
   }
+  await stop(server);
   throw Object.assign(new Error(`server did not become healthy (exit ${server.exit})`), { log: server.log.slice(-30) });
 }
 
@@ -136,7 +166,9 @@ async function stop(server: Server): Promise<{ exited: boolean; portClosed: bool
     server.child.kill();
     await Promise.race([exited, sleep(10_000)]);
   }
-  return { exited: server.exit !== null, portClosed: !(await portOpen(server.port)), ms: Math.round(now() - started) };
+  const result = { exited: server.exit !== null, portClosed: !(await portOpen(server.port)), ms: Math.round(now() - started) };
+  if (result.exited) activeServers.delete(server);
+  return result;
 }
 
 const peakWorkingSetMiB = (pid: number | undefined): number | "unmeasured" => {
@@ -173,8 +205,9 @@ type Chunk = {
 async function complete(server: Server, request: ModelRequest, seed: number, signal?: AbortSignal, decode: Decode = DECODE): Promise<Response> {
   const started = now();
   const body = {
-    messages: request.messages, max_tokens: request.maxOutputTokens + (MODE === "off" ? 0 : REASONING_BUDGET), seed, stream: true,
-    stream_options: { include_usage: true }, ...server.config.family.sampling(MODE),
+    messages: promptExperiment ? request.messages.map((m, i) => i === 0 && m.role === "system" ? { ...m, content: promptExperiment.rules } : m) : request.messages,
+    max_tokens: request.maxOutputTokens + (MODE === "off" ? 0 : REASONING_BUDGET), seed, stream: true,
+    stream_options: { include_usage: true }, ...sampling(server.config),
     ...(decode === "compact" ? { grammar: request.grammar }
       : { response_format: { type: "json_schema", json_schema: { name: "reply", strict: true, schema: request.schema } } }),
     chat_template_kwargs: server.config.family.kwargs(MODE),
@@ -228,7 +261,7 @@ async function attempt(server: Server, sessionId: string, devCase: DevCase, seed
   let s = createAttempt(lesson.info.create(), lesson.info.zoneDescriptions, sessionId);
   let n = 0;
   const replies: ReplyKind[] = [], responses: (Response & { turn: number; reply: ReplyKind; hiddenTokens: number | null; question?: string })[] = [];
-  const instructions = [devCase.instruction, ...(devCase.followUps ?? [])], perTurn: unknown[] = [];
+  const instructions = [devCase.instruction, ...(devCase.followUps ?? [])], perTurn: unknown[] = [], turnChecks: boolean[] = [];
   for (const [index, instruction] of instructions.entries()) {
     s = reduce(s, { type: "run", instruction, requestId: `req-${seed}-${n++}` });
     if (index === 0 && devCase.authoredQuestion && s.pending) {
@@ -251,16 +284,21 @@ async function attempt(server: Server, sessionId: string, devCase: DevCase, seed
       const reply = kindOf(s);
       replies.push(reply);
       responses.push({ ...response, turn: index + 1, reply, hiddenTokens, ...(s.question ? { question: s.question.question } : {}) });
-      if (s.phase === "clarifying") s = reduce(s, { type: "answer", text: devCase.answer, requestId: `req-${seed}-${n++}` });
+      if (s.phase === "clarifying" && s.question) {
+        if (devCase.acceptQuestion && !devCase.acceptQuestion(s.question.question, s.question.optionIds)) break;
+        s = reduce(s, { type: "answer", text: devCase.answer, requestId: `req-${seed}-${n++}` });
+      }
     }
     while (s.phase === "executing") s = reduce(s, { type: "advance" });
+    if (devCase.checkTurn) turnChecks.push(devCase.checkTurn(s, index));
     perTurn.push({ turn: index + 1, instruction, outcome: s.outcome, transcript: s.transcript,
       interpretation: s.plan?.reply.interpretation ?? null, actions: s.plan?.reply.actions ?? null, executedFrames: s.cursor });
+    if (devCase.stopWhenMet && lesson.evaluator.evaluate(s.world, s.facts).met) break;
   }
   return { caseId: devCase.id, lesson: lesson.info.id, seed, replies, outcome: s.outcome, transcript: s.transcript,
     interpretation: s.plan?.reply.interpretation ?? null, actions: s.plan?.reply.actions ?? null,
     executedFrames: s.cursor, facts: s.facts, evaluation: lesson.evaluator.evaluate(s.world, s.facts), turns: perTurn,
-    score: devCase.score(s, replies), responses };
+    score: turnChecks.some(pass => !pass) ? { pass: false, note: "An intermediate turn did not meet its declared requirement." } : devCase.score(s, replies), responses };
 }
 
 async function cancelProbe(server: Server) {
@@ -319,7 +357,7 @@ async function main() {
   const selected = (arg("config")?.split(",") ?? configs.map(c => c.id)).map(id => {
     const c = configs.find(x => x.id === id); if (!c) throw new Error(`unknown config ${id}`); return c;
   }).filter(c => c.family.modes.includes(MODE) || (console.log(`skip ${c.id}: ${c.family.name} has no ${MODE} mode`), false));
-  const repeats = Number(arg("repeats") ?? 3);
+  const repeats = boundedNumber(arg("repeats") ?? "3", "repeats", 1, 100, true)!;
   for (const c of selected) for (const id of [c.model, c.runtime]) {
     const a = artifact(id), path = a.kind === "model" ? join(root, a.path) : join(root, a.path, "llama-server.exe");
     if (!existsSync(path) || (a.kind === "model" && statSync(path).size !== a.bytes)) throw new Error(`${id} missing; run npm run fetch:artifacts`);
@@ -329,18 +367,33 @@ async function main() {
     kind: `${SET}-smoke (development observation, not qualification)`, date: new Date().toISOString(),
     commit: spawnSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).stdout.trim(),
     dirtyWorkingTree: spawnSync("git", ["status", "--porcelain"], { cwd: root, encoding: "utf8" }).stdout.trim().length > 0,
-    protocol: PROTOCOL_VERSION, prompt: PROMPT_VERSION, runtimeBuild: RUNTIME_BUILD, context: CONTEXT, mode: MODE,
+    sourceHashes: Object.fromEntries(["src/inference/request.ts", "src/inference/contract.ts", "src/lessons/observation.ts", "src-tauri/src/catalog.rs", "src-tauri/src/runtime.rs",
+      "scripts/smoke-inference.ts", "scripts/p1-dev-cases.ts", "scripts/p4-dev-cases.ts", "scripts/p5-dev-cases.ts", "scripts/qwen-dev-cases.ts", "scripts/qualification-cases-v2.ts", "scripts/qualification-cases-v3.ts", "scripts/inference-profile.ts",
+      ...(SET === "mechanics" ? ["scripts/mechanics-dev-cases.ts", "scripts/mechanics-fixtures.ts", "src/lessons/mechanics.ts", "src/lessons/curriculum.ts"] : []),
+      ...(SET === "puzzles" ? ["scripts/puzzle-dev-cases.ts", "scripts/puzzle-fixtures.ts", "src/lessons/puzzles.ts", "src/lessons/puzzle-catalog.ts", "src/lessons/puzzle-layouts.ts", "src/lessons/puzzle-tuning.ts", "src/lessons/mechanics.ts"] : []),
+      ...(SET.startsWith("curriculum") ? ["scripts/curriculum-dev-cases.ts", "scripts/curriculum-coached-cases.ts", "src/lessons/curriculum.ts"] : []),
+      ...(["advanced", "curriculum", "curriculum-coached", "mechanics", "puzzles"].includes(SET) ? ["scripts/advanced-dev-cases.ts", "src/lessons/advanced.ts", "src/lessons/lesson.ts", "src/lessons/registry.ts",
+        "src/domain/world.ts", "src/application/attempt.ts", "src/application/facts.ts"] : [])]
+      .map(path => [path, createHash("sha256").update(readFileSync(join(root, path))).digest("hex")])),
+    protocol: PROTOCOL_VERSION, prompt: promptExperiment?.version ?? PROMPT_VERSION, runtimeBuild: RUNTIME_BUILD, context: CONTEXT, mode: MODE,
+    experiment: { profileOnly: PROFILE, threads: THREADS ?? "runtime default", batchThreads: BATCH_THREADS ?? "runtime default",
+      temperature: TEMPERATURE ?? "family default", prompt: promptExperiment ?? "production", selectedCases: caseIds ?? "all" },
     decode: DECODE === "compact" ? "compact GBNF grammar (shipped)" : { comparison: "response_format json_schema, allows indentation" },
     thinking: MODE === "off" ? false : { experiment: "thinking mode, outside the planned bounded configuration", reasoningBudget: REASONING_BUDGET },
     timeoutMs: TIMEOUT_MS, repeats, timerCheck: { requestedMs: 200, measuredMs: Math.round(now() - t0) },
     machine: { os: `${platform()} ${release()}`, cpu: cpus()[0]?.model, logicalCpus: cpus().length,
       totalRamGiB: +(totalmem() / 2 ** 30).toFixed(1), freeRamGiBAtStart: +(freemem() / 2 ** 30).toFixed(1), powerMode: "unmeasured" },
-    caseSet: SET === "p4" ? "scripts/p4-dev-cases.ts" : "scripts/p1-dev-cases.ts",
+    caseSet: `scripts/${SET}-dev-cases.ts`,
     cases: devCases.map(c => ({ id: c.id, lesson: (c.lesson ?? firstRoom).info.id, instruction: c.instruction, followUps: c.followUps ?? [],
       scriptedAnswer: c.answer, expectation: c.expectation, ...(c.authoredQuestion ? { authoredQuestion: c.authoredQuestion } : {}) })),
     configs: [] as unknown[],
   };
   const results = report.configs as unknown[];
+  mkdirSync(join(root, "output"), { recursive: true });
+  const file = join(root, "output", `${SET}-smoke-${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
+  writeFileSync(file, JSON.stringify(report, null, 2), { flag: "wx" });
+  checkpoint = () => writeFileSync(file, JSON.stringify(report, null, 2));
+  console.log(`report (checkpointed after each attempt): ${file}`);
   for (const config of selected) {
     console.log(`\n== ${config.id} (${config.tier}, ${config.family.name}, mode ${MODE}): ${artifact(config.model).path} on ${config.runtime}`);
     const usesGpu = config.extra.includes("-dev");
@@ -348,18 +401,21 @@ async function main() {
     const server = await launch(config, await freePort());
     const gpuAfterLoad = usesGpu ? gpuUsedMiB() : null;
     console.log(`loaded in ${Math.round(server.loadMs)} ms on port ${server.port}`);
-    const security = await securityProbe(server);
+    const security = PROFILE ? "not run: profile only" : await securityProbe(server);
     console.log("security", JSON.stringify(security));
     const attempts: Awaited<ReturnType<typeof attempt>>[] = [];
+    const configReport = { config: config.id, attempts };
+    results.push(configReport);
     for (const devCase of devCases) for (let r = 1; r <= repeats; r++) {
       const result = await attempt(server, `${config.id}-session-1`, devCase, r);
       attempts.push(result);
+      checkpoint();
       const ms = result.responses.map(x => x.ms).join("+");
       console.log(`${devCase.id} #${r}: ${String(result.score.pass).padEnd(6)} ${result.replies.join(" > ").padEnd(28)} ${ms} ms  ${result.score.note}`);
       for (const x of result.responses) if (x.question) console.log(`    asked: ${x.question}`);
       if (result.score.pass !== true) for (const x of result.responses) console.log(`    ${x.content.slice(0, 260)}`);
     }
-    const cancel = await cancelProbe(server);
+    const cancel = PROFILE ? "not run: profile only" : await cancelProbe(server);
     console.log("cancel", JSON.stringify(cancel));
     const peakMiB = peakWorkingSetMiB(server.child.pid);
     const gpuAfterRuns = usesGpu ? gpuUsedMiB() : null;
@@ -368,12 +424,11 @@ async function main() {
     const facts = logFacts(server.log);
     const stopped = await stop(server);
     // Restart: a fresh process on a new port, healthy, and able to deliver.
-    const restarted = await launch(config, await freePort());
-    const afterRestart = await attempt(restarted, `${config.id}-session-2`, devCases[0]!, 101);
-    const restartStop = await stop(restarted);
-    console.log(`restart: old process exited=${stopped.exited} portClosed=${stopped.portClosed}; reload ${Math.round(restarted.loadMs)} ms; clear case ${afterRestart.score.pass}`);
+    const restarted = PROFILE ? null : await launch(config, await freePort());
+    const afterRestart = restarted ? await attempt(restarted, `${config.id}-session-2`, devCases[0]!, 101) : null;
+    const restartStop = restarted ? await stop(restarted) : null;
     let portConflict: unknown = "not run for this config";
-    if (config.id === selected[0]?.id) {
+    if (!PROFILE && config.id === selected[0]?.id) {
       const blocker = createServer(); const port = await freePort();
       await new Promise<void>(resolve => blocker.listen(port, "127.0.0.1", () => resolve()));
       try { await launch(config, port); portConflict = "UNEXPECTED: server started on an occupied port"; }
@@ -387,12 +442,12 @@ async function main() {
     fixture = reduce(fixture, { type: "reply", ticket: fixture.pending!, raw: real.slice(0, Math.floor(real.length / 2)) });
     const responses = attempts.flatMap(a => a.responses);
     const ok = responses.filter(r => r.status === 200 && r.error === null), times = ok.map(r => r.ms);
-    results.push({
-      config: config.id, tier: config.tier, family: config.family.name, sampling: config.family.sampling(MODE),
+    Object.assign(configReport, {
+      config: config.id, tier: config.tier, family: config.family.name, sampling: sampling(config),
       templateKwargs: config.family.kwargs(MODE), model: artifact(config.model).source, modelFile: artifact(config.model).path,
-      modelSha256: artifact(config.model).sha256, runtime: artifact(config.runtime).id, args: [...config.extra, ...runtimeFlags(config)],
-      loadMs: Math.round(server.loadMs), reloadMs: Math.round(restarted.loadMs), security, cancel, peakWorkingSetMiB: peakMiB, gpu,
-      runtimeLog: facts, stop: stopped, restart: { exitedBeforeRestart: stopped.exited, portClosed: stopped.portClosed, clearCaseAfterRestart: afterRestart.score, stop: restartStop },
+      modelSha256: artifact(config.model).sha256, runtime: artifact(config.runtime).id, args: [...config.extra, ...runtimeFlags(config), ...threadFlags],
+      loadMs: Math.round(server.loadMs), reloadMs: restarted ? Math.round(restarted.loadMs) : null, security, cancel, peakWorkingSetMiB: peakMiB, gpu,
+      runtimeLog: facts, stop: stopped, restart: afterRestart ? { exitedBeforeRestart: stopped.exited, portClosed: stopped.portClosed, clearCaseAfterRestart: afterRestart.score, stop: restartStop } : "not run: profile only",
       portConflict, invalidOutputFixture: { label: "fixture, not model output", outcome: fixture.outcome, worldUnchanged: fixture.world === fixture.initial },
       summary: {
         attempts: attempts.length, responses: responses.length, http200: responses.filter(r => r.status === 200).length, runtimeErrors: responses.filter(r => r.error !== null).length, delivered: ok.length,
@@ -404,12 +459,14 @@ async function main() {
         responseMs: { n: times.length, median: percentile(times, 0.5), p95: percentile(times, 0.95), max: Math.max(...times), method: "nearest rank, wall clock per HTTP response, includes clarification turns" },
       },
       attempts,
+      profile: profileReplies(responses),
     });
+    checkpoint();
   }
-  mkdirSync(join(root, "output"), { recursive: true });
-  const file = join(root, "output", `${SET}-smoke-${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
-  writeFileSync(file, JSON.stringify(report, null, 2));
+  report.finishedAt = new Date().toISOString();
+  checkpoint();
   console.log(`\nreport: ${file}`);
 }
 
-await main();
+process.once("SIGINT", () => { void (async () => { checkpoint(); for (const server of activeServers) await stop(server); process.exit(130); })(); });
+try { await main(); } finally { checkpoint(); for (const server of activeServers) await stop(server); }

@@ -2,7 +2,7 @@ import { DECODING } from "./contract.ts";
 
 // Recorded with each new turn; comparisons never infer old sampling settings.
 // Saved turns may name the earlier compact/1 grammar; new turns use DECODING.
-const DECODINGS: readonly string[] = ["compact/1", DECODING];
+const DECODINGS: readonly string[] = ["compact/1", "compact/2", DECODING];
 export type GenerationSettings = Readonly<{
   temperature: number; topP: number; topK: number; minP: number;
   contextTokens: number; maxOutputTokens: number; thinking: boolean; decoding: string;

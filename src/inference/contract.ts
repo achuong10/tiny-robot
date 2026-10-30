@@ -55,10 +55,25 @@ const ids = (value: unknown, where: string, allowed: readonly string[], max: num
 
 const known = (o: Observation) => {
   const cubes = o.cubes.map(c => c.id), docks = o.docks.map(d => d.id), zones = o.zones.map(z => z.id);
-  return { cubes, docks, zones, targets: [...cubes, ...docks], visible: [...cubes, ...docks, ...zones] };
+  return { cubes, docks, zones, targets: [...cubes, ...docks], visible: [...cubes, ...docks, ...zones, ...(o.gates ?? []).map(g => g.id)] };
 };
 
 function action(value: unknown, where: string, k: ReturnType<typeof known>): Action {
+  // compact/3 wire tuples become the same validated simulator actions. Saved
+  // compact/1 and compact/2 object actions remain readable for offline replay.
+  if (Array.isArray(value)) {
+    const [kind, target, avoid] = value;
+    if (kind === "move_to") {
+      if (value.length !== 3) fail(`${where} move_to must have exactly 3 entries.`);
+      return { kind, targetId: id(target, `${where}.targetId`, k.targets), avoidZoneIds: ids(avoid, `${where}.avoidZoneIds`, k.zones, k.zones.length) };
+    }
+    if (kind === "pick_up" || kind === "place") {
+      if (value.length !== 2) fail(`${where} ${kind} must have exactly 2 entries.`);
+      return kind === "pick_up" ? { kind, objectId: id(target, `${where}.objectId`, k.cubes) }
+        : { kind, destinationId: id(target, `${where}.destinationId`, k.docks) };
+    }
+    return fail(`${where} has an unknown action kind.`);
+  }
   const kind = typeof value === "object" && value !== null && !Array.isArray(value) ? (value as { kind?: unknown }).kind : undefined;
   if (kind === "move_to") {
     const v = record(value, where, ["kind", "targetId", "avoidZoneIds"]);
@@ -117,12 +132,13 @@ export function replySchema(observation: Observation): object {
     : { type: "array", items: { type: "string", enum: allowed }, maxItems: max, uniqueItems: true };
   const object = (properties: Record<string, object>) =>
     ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
+  const tuple = (...prefixItems: object[]) => ({ type: "array", prefixItems, minItems: prefixItems.length, maxItems: prefixItems.length });
   return {
     oneOf: [
       object({ kind: { const: "plan" }, interpretation: str, actions: { type: "array", minItems: 1, maxItems: LIMITS.actions, items: { oneOf: [
-        object({ kind: { const: "move_to" }, targetId: { type: "string", enum: k.targets }, avoidZoneIds: idList(k.zones, k.zones.length) }),
-        object({ kind: { const: "pick_up" }, objectId: { type: "string", enum: k.cubes } }),
-        object({ kind: { const: "place" }, destinationId: { type: "string", enum: k.docks } }),
+        tuple({ const: "move_to" }, { type: "string", enum: k.targets }, idList(k.zones, k.zones.length)),
+        tuple({ const: "pick_up" }, { type: "string", enum: k.cubes }),
+        tuple({ const: "place" }, { type: "string", enum: k.docks }),
       ] } } }),
       object({ kind: { const: "clarify" }, question: str, optionIds: idList(k.visible, LIMITS.options) }),
       object({ kind: { const: "cannot_complete" }, reason: str }),
@@ -138,10 +154,13 @@ export function replySchema(observation: Observation): object {
 // for control characters other than \n, a first character that is neither
 // whitespace nor a newline, and ID lists without repeats (in room order).
 // compact/1 allowed those three and stays valid on saved turns.
-export const DECODING = "compact/2";
+// compact/3 reduces generated tokens with exact-length action tuples. The
+// canonical Reply, action semantics, simulator and saved action shape are unchanged.
+export const DECODING = "compact/3";
 type SchemaNode = Readonly<{
   oneOf?: readonly SchemaNode[]; const?: unknown; enum?: readonly unknown[]; type?: string;
   minLength?: number; maxLength?: number; items?: SchemaNode; minItems?: number; maxItems?: number;
+  prefixItems?: readonly SchemaNode[];
   uniqueItems?: boolean; properties?: Readonly<Record<string, SchemaNode>>;
 }>;
 const literal = (s: string): string => `"${s.replace(/[\\"]/g, c => `\\${c}`)}"`;
@@ -172,6 +191,8 @@ export function compactGrammar(schema: object): string {
     if (s.type === "string" && s.maxLength !== undefined && (s.minLength ?? 0) >= 1)
       return `"\\"" lead char{${(s.minLength ?? 1) - 1},${s.maxLength - 1}} "\\""`;
     if (s.type === "array" && s.maxItems === 0) return `"[]"`;
+    if (s.type === "array" && s.prefixItems && s.minItems === s.prefixItems.length && s.maxItems === s.prefixItems.length)
+      return `"[" ${s.prefixItems.map(node).join(' "," ')} "]"`;
     if (s.type === "array" && s.uniqueItems && s.items?.enum && s.maxItems !== undefined && (s.minItems ?? 0) === 0)
       return distinct(s.items.enum.map(json), Math.min(s.maxItems, s.items.enum.length));
     if (s.type === "array" && s.items && s.maxItems !== undefined && !s.uniqueItems) {

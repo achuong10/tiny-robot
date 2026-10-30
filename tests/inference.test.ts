@@ -2,6 +2,10 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { compactGrammar, DECODING, LIMITS, parseReply, replySchema } from "../src/inference/contract.ts";
+import { mechanicsFixtures } from "../scripts/mechanics-fixtures.ts";
+import { puzzleFixtures } from "../scripts/puzzle-fixtures.ts";
+import { PUZZLE_RULES } from "../src/inference/request.ts";
+import { MECHANIC_RULES, PROMPT_VERSION as EQUIPMENT_PROMPT, rulesFor } from "../src/inference/request.ts";
 import { firstRoom } from "../src/lessons/first-room.ts";
 import { markedStrip } from "../src/lessons/marked-strip.ts";
 import { buildRequest, RULES } from "../src/inference/request.ts";
@@ -21,10 +25,12 @@ const plan = {
     { kind: "move_to", targetId: "dock-1", avoidZoneIds: [] }, { kind: "place", destinationId: "dock-1" },
   ],
 };
+const wirePlan = { ...plan, actions: [["move_to", "cube-a", []], ["pick_up", "cube-a"], ["move_to", "dock-1", []], ["place", "dock-1"]] };
 
 describe("reply parser", () => {
   it("accepts each reply kind", () => {
     expect(parse(plan)).toEqual({ ok: true, reply: plan });
+    expect(parse(wirePlan)).toEqual({ ok: true, reply: plan });
     expect(parse({ kind: "clarify", question: "Which cube?", optionIds: ["cube-a", "cube-b"] }).ok).toBe(true);
     expect(parse({ kind: "clarify", question: "Which cube?", optionIds: [] }).ok).toBe(true);
     expect(parse({ kind: "cannot_complete", reason: "The robot cannot stack cubes." }).ok).toBe(true);
@@ -42,6 +48,14 @@ describe("reply parser", () => {
     ["unknown ID", { ...plan, actions: [{ kind: "pick_up", objectId: "cube-z" }] }, "not a known ID"],
     ["dock used as cube", { ...plan, actions: [{ kind: "pick_up", objectId: "dock-1" }] }, "not a known ID"],
     ["unknown zone", { ...plan, actions: [{ kind: "move_to", targetId: "dock-1", avoidZoneIds: ["lava"] }] }, "not a known ID"],
+    ["tuple extra entry", { ...plan, actions: [["pick_up", "cube-a", true]] }, "exactly 2"],
+    ["tuple missing avoidance", { ...plan, actions: [["move_to", "cube-a"]] }, "exactly 3"],
+    ["tuple wrong ID type", { ...plan, actions: [["pick_up", null]] }, "must be an ID"],
+    ["tuple unknown ID", { ...plan, actions: [["pick_up", "cube-z"]] }, "not a known ID"],
+    ["tuple wrong target type", { ...plan, actions: [["place", "cube-a"]] }, "not a known ID"],
+    ["tuple unknown zone", { ...plan, actions: [["move_to", "dock-1", ["lava"]]] }, "not a known ID"],
+    ["tuple wrong avoidance type", { ...plan, actions: [["move_to", "dock-1", null]] }, "must be a list"],
+    ["tuple unknown action", { ...plan, actions: [["shell", "run"]] }, "unknown action kind"],
     ["wrong type", { ...plan, actions: [{ kind: "move_to", targetId: 4, avoidZoneIds: [] }] }, "must be an ID"],
     ["empty plan", { ...plan, actions: [] }, "1-12 actions"],
     ["too many actions", { ...plan, actions: Array(13).fill(plan.actions[1]) }, "1-12 actions"],
@@ -64,7 +78,7 @@ describe("reply parser", () => {
     const schema = JSON.stringify(replySchema(observation));
     expect(schema).toContain('"enum":["cube-a","cube-b"]');
     expect(schema).toContain('"enum":["dock-1"]');
-    expect(schema).toContain('"avoidZoneIds":{"type":"array","maxItems":0}');
+    expect(schema).toContain('"prefixItems":[{"const":"move_to"},{"type":"string","enum":["cube-a","cube-b","dock-1"]},{"type":"array","maxItems":0}]');
   });
 });
 
@@ -89,16 +103,19 @@ describe("compact grammar", () => {
     expect(built.ok && built.request.grammar).toBe(compactGrammar(replySchema(observation)));
   });
   it("accepts the compact form of each valid reply kind", () => {
-    for (const reply of [plan, { kind: "clarify", question: "Which cube: \"A\" or B?", optionIds: ["cube-a", "cube-b"] },
+    for (const reply of [wirePlan, { kind: "clarify", question: "Which cube: \"A\" or B?", optionIds: ["cube-a", "cube-b"] },
       { kind: "clarify", question: "Which?", optionIds: [] }, { kind: "cannot_complete", reason: "The robot cannot stack cubes." },
       { kind: "cannot_complete", reason: "Line one\nline two, café 🤖 é / \\ done." }])
       expect(JSON.stringify(reply)).toMatch(regex);
     expect('{"kind":"cannot_complete","reason":"caf\\u00e9 \\u2028 \\/"}').toMatch(regex);
   });
   it("rejects indentation, unknown IDs and over-long lists", () => {
-    expect(JSON.stringify(plan, null, 2)).not.toMatch(regex);
-    expect(JSON.stringify({ ...plan, actions: [{ kind: "pick_up", objectId: "cube-z" }] })).not.toMatch(regex);
-    expect(JSON.stringify({ ...plan, actions: Array(13).fill(plan.actions[1]) })).not.toMatch(regex);
+    expect(JSON.stringify(wirePlan, null, 2)).not.toMatch(regex);
+    expect(JSON.stringify(plan)).not.toMatch(regex); // legacy object form is parseable, not generated
+    expect(JSON.stringify({ ...wirePlan, actions: [["pick_up", "cube-z"]] })).not.toMatch(regex);
+    expect(JSON.stringify({ ...wirePlan, actions: Array(13).fill(wirePlan.actions[1]) })).not.toMatch(regex);
+    for (const action of [["pick_up", "cube-a", true], ["move_to", "dock-1"], ["place", "cube-a"], ["move_to", "dock-1", [], "extra"]])
+      expect(JSON.stringify({ ...wirePlan, actions: [action] })).not.toMatch(regex);
     expect(JSON.stringify({ kind: "cannot_complete", reason: "x".repeat(LIMITS.text + 1) })).not.toMatch(regex);
   });
   // compact/2: the grammar no longer offers replies the parser would reject.
@@ -134,7 +151,7 @@ describe("compact grammar", () => {
       const candidates = [
         ...texts.map(reason => JSON.stringify({ kind: "cannot_complete", reason })),
         ...lists.map(optionIds => JSON.stringify({ kind: "clarify", question: "Which?", optionIds })),
-        ...lists.map(avoidZoneIds => JSON.stringify({ kind: "plan", interpretation: "Go.", actions: [{ kind: "move_to", targetId: "dock-1", avoidZoneIds }] })),
+        ...lists.map(avoidZoneIds => JSON.stringify({ kind: "plan", interpretation: "Go.", actions: [["move_to", "dock-1", avoidZoneIds]] })),
       ];
       let admitted = 0;
       for (const raw of candidates) if (re.test(raw)) { admitted++; expect(parseReply(raw, o)).toMatchObject({ ok: true }); }
@@ -150,6 +167,45 @@ describe("compact grammar", () => {
 });
 
 describe("request builder", () => {
+  it("copies only public puzzle equipment, including locks, transfers, memory and directional tiles", () => {
+    const l = puzzleFixtures.at(-1)!.lesson, w = l.info.create(), o = observe(w, l.info.zoneDescriptions);
+    expect(o.gridSize).toBe(8); expect(o.cubes).toHaveLength(4);
+    expect(o.docks.find(d => d.id === "dock-9")?.transferTo).toBe("dock-6");
+    expect(o.gates![0]?.requires).toEqual(["dock-5"]);
+    expect(o.gates![0]?.latched).toBe(false);
+    expect(o.lanes!.length).toBeGreaterThan(0);
+    expect(rulesFor(o)).toBe(RULES + MECHANIC_RULES + PUZZLE_RULES);
+    expect(o.gates![0]?.requires).not.toBe(w.gates![0]?.requires);
+    expect(o.docks[0]?.accepts).not.toBe(w.docks[0]?.accepts);
+    expect(o.lanes![0]?.cell).not.toBe(w.lanes![0]?.cell);
+    const built = buildRequest({ observation: o, instruction: "I will supply a plan.", transcript: [] });
+    expect(JSON.stringify(built)).not.toContain(l.info.goal);
+    for (const kind of ["transfer", "latch", "unlock", "turn"]) expect(parseReply(JSON.stringify({ kind: "plan", interpretation: "Invented", actions: [[kind, "dock-1"]] }), o).ok).toBe(false);
+  });
+  it("adds only public equipment rules and copies public equipment state through observe", () => {
+    const lesson = mechanicsFixtures[9]!.lesson, w = lesson.info.create();
+    const visible = observe(w, lesson.info.zoneDescriptions);
+    expect(EQUIPMENT_PROMPT).toBe("p6-puzzles-1");
+    expect(rulesFor(observation)).toBe(RULES);
+    expect(rulesFor(visible)).toBe(RULES + MECHANIC_RULES);
+    expect(visible.gates?.map(g => g.open)).toEqual([true, true]);
+    expect(visible.cubes[0]?.moveCost).toBe(2);
+    expect(visible.docks.find(d => d.id === "dock-5")?.charge).toEqual({ amount: 40, uses: 1 });
+    expect(visible.gates?.[0]?.cell).not.toBe(w.gates?.[0]?.cell);
+    expect(visible.docks.find(d => d.id === "dock-5")?.charge).not.toBe(w.docks.find(d => d.id === "dock-5")?.charge);
+    const request = buildRequest({ observation: visible, instruction: "Use the equipment.", transcript: [] });
+    expect(JSON.stringify(request)).not.toContain(lesson.info.goal);
+    expect(JSON.stringify(visible)).not.toContain("reserve");
+  });
+  it("permits gate clarification IDs but neither gate movement targets nor invented equipment actions", () => {
+    const l = mechanicsFixtures[3]!.lesson, o = observe(l.info.create(), l.info.zoneDescriptions);
+    expect(parseReply(JSON.stringify({ kind: "clarify", question: "Which gate?", optionIds: ["gate-1"] }), o).ok).toBe(true);
+    for (const actions of [[["charge", "dock-4"]], [["open", "gate-1"]], [["move_to", "gate-1", []]]])
+      expect(parseReply(JSON.stringify({ kind: "plan", interpretation: "Use equipment", actions }), o).ok).toBe(false);
+    const schema = JSON.stringify(replySchema(o));
+    expect(schema).not.toContain('"const":"charge"');
+    expect(schema).not.toContain('"const":"open"');
+  });
   it("sends exactly the allowlisted observation, rules and player words", () => {
     const built = buildRequest({ observation, instruction: "  Bring the cube to the dock.  ", transcript: [] });
     expect(built.ok).toBe(true);
@@ -201,7 +257,7 @@ describe("lesson 2 and 3 requests", () => {
     const serialized = JSON.stringify(buildRequest({ observation: o, instruction: STRIP_LESSON.suggestion, transcript: [] })).toLowerCase();
     for (const leak of ["avoid the", "never enter", "without entering", "must not", "forbidden", "constraint", "goal"])
       expect(serialized).not.toContain(leak);
-    expect(JSON.stringify(replySchema(o))).toContain('"avoidZoneIds":{"type":"array","items":{"type":"string","enum":["marked-strip"]},"maxItems":1,"uniqueItems":true}');
+    expect(JSON.stringify(replySchema(o))).toContain('"items":{"type":"string","enum":["marked-strip"]},"maxItems":1,"uniqueItems":true');
   });
   it("sends lesson 3 both docks in a fixed order and no card", () => {
     const o = observe(createCardRoom(), CARD_LESSON.zoneDescriptions);

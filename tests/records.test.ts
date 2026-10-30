@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { mechanicsFixtures } from "../scripts/mechanics-fixtures.ts";
+import { puzzleFixtures } from "../scripts/puzzle-fixtures.ts";
 import { createAttempt, reduce } from "../src/application/attempt.ts";
 import { runPlan } from "../src/domain/world.ts";
+import type { Action } from "../src/domain/world.ts";
 import { createFirstRoom, scriptedDelivery } from "../src/lessons/first-room.ts";
 import type { Lesson } from "../src/lessons/lesson.ts";
 import { markedStrip, STRIP_LESSON } from "../src/lessons/marked-strip.ts";
 import { taskCard } from "../src/lessons/task-card.ts";
+import { authoredDelivery, combinedChallenge, contextRule, coordinatedDelivery, pairedDelivery } from "../src/lessons/advanced.ts";
 import { PROTOCOL_VERSION } from "../src/inference/contract.ts";
 import { PROMPT_VERSION } from "../src/inference/request.ts";
 import { addTurn, emptyProgress, emptySessions, evidenceTurn, KEEP_TURNS, parseProgress, parseSessions, PROGRESS_VERSION, recordBest, replayAdvance,
@@ -39,6 +43,12 @@ describe("saved records", () => {
     expect(parseSessions(JSON.stringify(s)).value).toEqual(s);
     expect(parseSessions(JSON.stringify({ version: 3, turns: [] })).notice).toContain("unsupported version");
     expect(parseProgress(null)).toEqual({ value: emptyProgress, notice: null });
+  });
+  it("rejects unnormalized network action tuples in persisted records before replay", () => {
+    const raw = { ...record(), reply: { kind: "plan", interpretation: "Deliver.", actions: [["move_to", "cube-a", []], ["pick_up", "cube-a"]] } };
+    const loaded = parseSessions(JSON.stringify({ version: 2, turns: [raw] }));
+    expect(loaded.value.turns).toEqual([]);
+    expect(loaded.notice).not.toBeNull();
   });
   it("replays a saved trace only when the current rules reproduce it", () => {
     expect(replayFrames(record())).toEqual(frames);
@@ -135,6 +145,84 @@ const toDock2 = planOf({ kind: "move_to", targetId: "cube-a", avoidZoneIds: [] }
 const load = (...turns: unknown[]) => parseSessions(JSON.stringify({ version: 2, turns }));
 
 describe("session evidence records", () => {
+  it("fits large-board history within the native four-megabyte record limit", () => {
+    const { lesson, stages } = puzzleFixtures.at(-1)!;
+    const opened = runPlan(lesson.info.create(), stages.slice(0, 4).flat()).world;
+    let s = createAttempt({ ...opened, energy: 500 }, lesson.info.zoneDescriptions, "large-trace-test");
+    const actions: Action[] = Array.from({ length: 12 }, (_, i) => ({ kind: "move_to", targetId: i % 2 ? "dock-7" : "dock-1", avoidZoneIds: ["quiet-patch"] }));
+    s = reduce(s, { type: "run", instruction: "Synthetic large-board history trace.", requestId: "large" });
+    s = reduce(s, { type: "reply", ticket: s.pending!, raw: planOf(...actions) });
+    while (s.phase === "executing") s = reduce(s, { type: "advance" });
+    expect(s.outcome).toEqual({ kind: "executed", error: null });
+    const record = evidenceTurn({ ...s, outcome: s.outcome! }, lesson, { ...context, score: null });
+    let history = emptySessions;
+    for (let i = 0; i < 20; i++) history = addTurn(history, { ...record, id: `large-${i}`, sessionId: `s-${i}` });
+    expect(history.turns[0]!.id).toBe("large-19");
+    expect(history.turns.length).toBeLessThan(20);
+    expect(new TextEncoder().encode(JSON.stringify(history)).length).toBeLessThanOrEqual(4 * 1024 * 1024);
+    expect(parseSessions(JSON.stringify(history)).notice).toBeNull();
+  });
+  it("rejects corrupted puzzle links, keys, latches, arrows and oversized board dimensions", () => {
+    const { lesson, stages } = puzzleFixtures.at(-1)!;
+    const t = played(lesson, [planOf(...stages[0]!)]), w = t.startWorld;
+    expect(load(t).notice).toBeNull();
+    const malformed = [
+      { ...w, size: 9 }, { ...w, size: 7.5 },
+      ...[[], ["absent"], ["cube-a", "cube-a"]].map(accepts => ({ ...w, docks: w.docks.map((d, i) => i === 0 ? { ...d, accepts } : d) })),
+      ...["absent", "dock-9"].map(transferTo => ({ ...w, docks: w.docks.map(d => d.id === "dock-9" ? { ...d, transferTo } : d) })),
+      { ...w, docks: w.docks.map(d => d.id === "dock-9" ? { ...d, transferTo: "dock-4" } : d.id === "dock-4" ? { ...d, transferTo: "dock-6" } : d) },
+      { ...w, docks: w.docks.map(d => d.id === "dock-9" ? { ...d, charge: { amount: 5, uses: 1 } } : d) },
+      { ...w, gates: w.gates!.map(g => ({ ...g, requires: [g.plateId] })) },
+      { ...w, gates: w.gates!.map(g => ({ ...g, requires: ["absent"] })) },
+      { ...w, gates: w.gates!.map(g => ({ ...g, latch: false })) },
+      { ...w, gates: w.gates!.map(({ latch: _latch, ...g }) => g) },
+      { ...w, lanes: [w.lanes![0], w.lanes![0]] },
+      { ...w, lanes: [{ cell: { x: 99, y: 0 }, direction: "east" }] },
+      { ...w, lanes: [{ cell: { x: 1, y: 1 }, direction: "diagonal" }] },
+      { ...w, lanes: [{ cell: w.walls[0], direction: "east" }] },
+    ];
+    for (const startWorld of malformed) expect(load({ ...t, startWorld }).value.turns).toEqual([]);
+  });
+  it("rejects malformed equipment metadata and changed charge histories before replay", () => {
+    const { lesson, stages } = mechanicsFixtures[3]!;
+    const t = played(lesson, [planOf(...stages[0]!)]);
+    expect(load(t).notice).toBeNull();
+    const w = t.startWorld;
+    const bad = [
+      { ...w, gates: [{ ...w.gates![0], plateId: "absent" }] },
+      { ...w, gates: [{ ...w.gates![0], open: true }] },
+      { ...w, gates: [{ ...w.gates![0], cell: w.walls[0] }] },
+      { ...w, gates: [{ ...w.gates![0], id: "cube-a" }] },
+      { ...w, cubes: w.cubes.map(c => ({ ...c, moveCost: 0 })) },
+      ...[null, { amount: -1, uses: 1 }, { amount: 20, uses: 99 }, { amount: 20, uses: 0.5 }].map(charge => ({ ...w, docks: w.docks.map(d => d.id === "dock-4" ? { ...d, charge } : d) })),
+      { ...w, docks: w.docks.map(d => d.charge ? { ...d, charge: { ...d.charge, uses: 0 } } : d) },
+    ];
+    for (const startWorld of bad) expect(load({ ...t, startWorld }).value.turns).toEqual([]);
+    const final = t.frames.at(-1)!;
+    const changed = { ...final, world: { ...final.world, docks: final.world.docks.map(d => d.charge ? { ...d, charge: { ...d.charge, uses: 1 } } : d) } };
+    expect(load({ ...t, frames: [...t.frames.slice(0, -1), changed] }).value.turns).toEqual([]);
+  });
+  it("round-trips new lessons, partial deliveries and route failures with their own evaluators", () => {
+    const cases: readonly (readonly [Lesson, readonly Action[], boolean])[] = [
+      [contextRule, authoredDelivery("cube-a", "dock-2"), true],
+      [coordinatedDelivery, pairedDelivery(), true],
+      [coordinatedDelivery, authoredDelivery("cube-a", "dock-2"), false],
+      [combinedChallenge, pairedDelivery(true), true],
+      [combinedChallenge, pairedDelivery(), false],
+      [combinedChallenge, pairedDelivery(true, true), false],
+    ];
+    for (const [lesson, actions, met] of cases) {
+      const t = played(lesson, [planOf(...actions)]);
+      expect(t.met).toBe(met);
+      expect(t.score).toBe(met ? 1000 : null);
+      expect(load(t).value.turns).toEqual([t]);
+      expect(load(t).notice).toBeNull();
+      expect(supportedTurn(t)).toBe(true);
+      expect(replayFrames(t)).toEqual(t.frames);
+      expect(load({ ...t, met: !met }).value.turns).toEqual([]);
+      expect(load({ ...t, evaluator: { id: "first-room-delivery", version: 1 } }).value.turns).toEqual([]);
+    }
+  });
   it("saves results, evidence, goal and card from the live turn", () => {
     const crossed = played(markedStrip, [crossing]);
     expect(crossed).toMatchObject({ version: 2, lessonId: "marked-strip", lessonVersion: 1, goal: STRIP_LESSON.goal, card: null,

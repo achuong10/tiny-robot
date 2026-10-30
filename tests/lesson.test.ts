@@ -193,9 +193,12 @@ describe("lesson 3: ask when information is missing", () => {
 });
 
 describe("lesson registry", () => {
-  it("lists the three lessons with stable identities and keeps goals out of requests", () => {
-    expect(LESSONS.map(l => [l.info.id, l.info.version, l.info.number, l.evaluator.id])).toEqual([
-      ["first-room", 1, 1, "first-room-delivery"], ["marked-strip", 1, 2, "marked-strip-route"], ["task-card", 1, 3, "task-card-dock"]]);
+  it("keeps the six existing identities stable and every lesson goal out of requests", () => {
+    expect(LESSONS).toHaveLength(100);
+    expect(LESSONS.slice(0, 6).map(l => [l.info.id, l.info.version, l.info.number, l.evaluator.id])).toEqual([
+      ["first-room", 1, 1, "first-room-delivery"], ["marked-strip", 1, 2, "marked-strip-route"], ["task-card", 1, 3, "task-card-dock"],
+      ["workshop-rule", 1, 4, "workshop-rule-delivery"], ["coordinated-delivery", 1, 5, "coordinated-delivery-pair"],
+      ["combined-challenge", 1, 6, "combined-challenge-pair-route"]]);
     for (const { info, evaluator } of LESSONS) {
       const built = JSON.stringify(buildRequest({ observation: observe(info.create(), info.zoneDescriptions), instruction: info.suggestion, transcript: [] }));
       expect(built).not.toContain(info.goal);

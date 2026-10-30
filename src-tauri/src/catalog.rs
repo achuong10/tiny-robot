@@ -51,7 +51,7 @@ pub const CATALOG: &[Model] = &[Model {
     multiplier: 1.0,
     note: "Development measurement on one desktop: replies took about 1 s with a graphics card and about 6 s on the processor alone.",
     settings: Settings { temperature: 1.0, top_p: 0.95, top_k: 64, min_p: 0.05,
-        context_tokens: 4096, max_output_tokens: 768, thinking: false, decoding: "compact/2" },
+        context_tokens: 4096, max_output_tokens: 768, thinking: false, decoding: "compact/3" },
 }, Model {
     id: "qwen3-4b-q4_k_m",
     name: "Qwen3 4B",
@@ -66,7 +66,7 @@ pub const CATALOG: &[Model] = &[Model {
     multiplier: 1.0,
     note: "Private comparison candidate. Earlier development runs completed explicit tasks but did not ask useful questions. Not qualified for Light hardware. Score multiplier is provisional.",
     settings: Settings { temperature: 0.7, top_p: 0.8, top_k: 20, min_p: 0.0,
-        context_tokens: 4096, max_output_tokens: 768, thinking: false, decoding: "compact/2" },
+        context_tokens: 4096, max_output_tokens: 768, thinking: false, decoding: "compact/3" },
 }];
 
 pub fn find(id: &str) -> Option<&'static Model> {

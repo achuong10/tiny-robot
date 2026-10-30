@@ -5,6 +5,7 @@ import { comparable, comparisonLesson, extraExchanges, runMismatch, startCompari
 import type { ComparableTurn, ComparisonMode } from "../application/comparison.ts";
 import { turnScore } from "../application/score.ts";
 import type { World } from "../domain/world.ts";
+import { equipmentNotes } from "./equipment.ts";
 import { host } from "../inference/host.ts";
 import type { CatalogModel, Generation, RuntimeInfo } from "../inference/host.ts";
 import type { Comparison } from "../storage/comparisons.ts";
@@ -22,7 +23,7 @@ const resultText = (t: ComparableTurn): string => t.met ? "Goal met" : t.result.
 const describeWorld = (w: World) => [`Robot at (${w.robot.x}, ${w.robot.y}). Energy ${w.energy}.`,
   ...w.cubes.map(c => `${c.label} ${c.cell ? `at (${c.cell.x}, ${c.cell.y})` : "carried by the robot"}.`),
   ...w.docks.map(d => `${d.label} at (${d.cell.x}, ${d.cell.y}).`),
-  ...Object.entries(w.zones).map(([id, cells]) => `${id}: ${cells.map(c => `(${c.x}, ${c.y})`).join(", ")}.`)].join(" ");
+  ...Object.entries(w.zones).map(([id, cells]) => `${id}: ${cells.map(c => `(${c.x}, ${c.y})`).join(", ")}.`), ...equipmentNotes(w)].join(" ");
 export function ComparisonPanel(p: Readonly<{
   source: ComparableTurn; pair?: Comparison | undefined; catalog: readonly CatalogModel[]; installed: readonly string[];
   runtime: RuntimeInfo | null; runtimeBuild: string; reduced: boolean;

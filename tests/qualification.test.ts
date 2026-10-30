@@ -1,10 +1,30 @@
 import { describe, expect, it } from 'vitest';
 import { qualificationCases, relevantQuestion } from '../scripts/qualification-cases.ts';
+import { qualificationCasesV2 } from '../scripts/qualification-cases-v2.ts';
+import { qualificationCasesV3 } from '../scripts/qualification-cases-v3.ts';
+import { qualificationCasesV4 } from '../scripts/qualification-cases-v4.ts';
+import { runPlan } from '../src/domain/world.ts';
+import { noFacts } from '../src/application/facts.ts';
 import { summarizeQualification } from '../scripts/qualification-score.ts';
 import type { QualificationResult } from '../scripts/qualification-score.ts';
 
-const successful=():QualificationResult[]=>qualificationCases.flatMap(c=>Array.from({length:5},()=>({caseId:c.id,lesson:c.lesson.info.id,category:c.category,met:c.category!=='impossible',relevantClarification:c.category==='ambiguous',appropriateInability:c.category==='impossible',responses:[{valid:true,ms:1000,status:'ok'}]})));
+const successful=(cases=qualificationCases):QualificationResult[]=>cases.flatMap(c=>Array.from({length:5},()=>({caseId:c.id,lesson:c.lesson.info.id,category:c.category,met:c.category!=='impossible',relevantClarification:c.category==='ambiguous',appropriateInability:c.category==='impossible',responses:[{valid:true,ms:1000,status:'ok'}]})));
 describe('qualification scoring integrity (synthetic, no model capability claim)',()=>{
+  it.each([qualificationCasesV2,qualificationCasesV3,qualificationCasesV4].map(cases=>[cases]))('requires the same category and lesson counts for a fresh suite',cases=>{
+    expect(summarizeQualification(successful(cases),'default').complete).toBe(true);
+    expect(cases[0]!.lesson.info.create()).not.toEqual(qualificationCases[0]!.lesson.info.create());
+  });
+  it.each([qualificationCasesV3,qualificationCasesV4].map(cases=>[cases]))('keeps every solvable rubric achievable with legal explicit actions (fixture only)',cases=>{
+    for(const c of cases.filter(c=>c.category!=='impossible')){
+      const initial=c.lesson.info.create(),destinationId=c.lesson.evaluator.card?.dockId??'dock-1';
+      const avoidZoneIds=Object.keys(initial.zones);
+      const result=runPlan(initial,[{kind:'move_to',targetId:'cube-a',avoidZoneIds},{kind:'pick_up',objectId:'cube-a'},
+        {kind:'move_to',targetId:destinationId,avoidZoneIds},{kind:'place',destinationId}]);
+      expect(result.error,c.id).toBeNull();
+      expect(c.lesson.evaluator.evaluate(result.world,noFacts).met,c.id).toBe(true);
+      for(const f of result.frames)expect(Object.values(initial.zones).flat().some(p=>p.x===f.world.robot.x&&p.y===f.world.robot.y),c.id).toBe(false);
+    }
+  });
   it('retains category denominators and passes only a complete declared sample',()=>{
     const rows=successful(),report=summarizeQualification(rows,'default');expect(report.behaviorPassed).toBe(true);expect(report.metrics.clarification).toEqual({passed:10,total:10,rate:1});
     expect(summarizeQualification(rows.slice(1),'default').behaviorPassed).toBe(false);

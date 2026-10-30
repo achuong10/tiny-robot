@@ -30,7 +30,7 @@ Keep the shared core portable across Windows, Linux and macOS. Use platform-awar
 | Module | Responsibility | Keep out |
 | --- | --- | --- |
 | `domain/` | World state, action legality, pathfinding, energy, events and evaluator | UI, inference, filesystem |
-| `lessons/` | Three versioned scenarios, observation builder and feedback templates | Provider logic and hidden answer injection |
+| `lessons/` | One hundred versioned levels, observation builder and feedback templates | Provider logic and hidden answer injection |
 | `application/` | Attempt state machine, bounded conversation, cancellation, replay selection | Rendering coordinates |
 | `inference/` | Request schema, prompt version, response parser and host adapter | World mutation or arbitrary tools |
 | `rendering/` | Projection, sprites, depth, motion and highlights | Success determination |
@@ -40,7 +40,75 @@ Keep the shared core portable across Windows, Linux and macOS. Use platform-awar
 
 Do not introduce an ECS, event bus framework, planner service, agent SDK, vector store or plugin registry. A pure reducer, BFS on 36 cells and typed functions are sufficient.
 
+## Puzzle campaign extensions
+
+L31–L100 add optional dock `accepts` cube-ID lists and single-hop `transferTo`
+links. A place validates both source and receiver occupancy/keys before spending
+energy. On success the cube arrives on the receiver atomically; the robot stays
+at the source, and the receiver's charger/plate applies. Sender chargers and
+transfer chains are rejected. Failed transfers commit no energy, charge, cube
+or gate change. Initial occupancy alone triggers neither charging nor transfer.
+
+Gates may add `requires` dock IDs (logical AND with their primary plate) and
+`latch: true`/`latched` state. Successful placement activates every newly powered
+memory gate atomically. Activation persists across turns and operator removal;
+Reset restores the initial state. `lanes` constrain entry direction into named
+floor cells, independently of player-supplied soft avoidance. BFS owns these
+physical constraints; it still receives no private goal.
+
+Boards are bounded to integer sizes 6–8. Saved cells use their board size;
+per-turn trace bounds scale to the bounded board area. Optional equipment lists,
+links, keys, directional tiles and coherent latch state are validated before
+replay. Recent history retains at most twenty turns within the native 4 MiB
+record limit, keeping the newest record when trimming older large-board traces.
+Native write limits and command capabilities remain unchanged.
+
+Prompt p6-puzzles-1 adds generic puzzle equipment rules only when that equipment
+is visible. Old room/equipment system text stays unchanged; the version bump
+means new exact comparisons require a fresh turn, while old turns/pairs replay.
+Hints, resource thresholds, solution witnesses and chapter metadata never enter
+observe(). Static puzzle tuning contains only fixed energy and directional tile
+configurations. Developer authoring/verification scripts are outside the game.
+
+The renderer includes socket letters, transfer badges, memory/conjunction gate
+labels and floor arrows. A transfer animates toward the sender, fades out and
+appears at the receiver without moving the robot. Logical transfer remains a
+single committed frame. Renderer layout excludes consumed charges/remembered
+activation, so equipment changes preserve scene continuity. Larger boards extend
+the same original room art. Puzzle resources remain visible above the room.
+
 ## World and action contract
+
+The L21–L30 equipment expansion adds optional world fields, leaving older room
+snapshots valid: cubes may have `moveCost: 2`; docks may have finite
+`charge: {amount, uses}`; gates have an ID, label, cell and pressure-plate dock
+ID. A gate's open state is derived from actual cube occupancy of that dock,
+never from model text or a stored `open` flag. Closed gates participate in BFS
+collision checks. Removing a plate cube cannot close a gate on the robot in
+its doorway. Gates do not change during a movement action.
+
+A successful placement on a charger spends one energy, adds the configured
+charge amount and consumes one use, in the same immutable placement frame.
+Walking near it, initial occupancy or a failed placement never charges. A spent
+station remains a normal dock. Carrying a heavy cube costs two energy per step;
+pickup, placement and empty-handed movement still cost one. An unaffordable
+step is never committed, even if one energy remains. No new action kind or
+native command is introduced.
+
+Only observe() copies public equipment fields and derives gate openness for
+inference. Prompt p6-mechanics-1 conditionally adds generic equipment rules;
+rooms without equipment retain the previous system-rule text. Neither that
+text nor observations contain player assignments, reserve thresholds or
+required charging stops. compact/3 and the twelve-action limit remain.
+
+Record validation checks optional equipment shapes, bounded integer charger
+values, gate/plate references, unique IDs/cells and occupancy, then reproduces
+the trace with the simulator. Turn versions 1–3 remain readable; old saved
+pairs replay, while new exact comparisons require the current prompt. Renderer
+layout identity includes equipment configuration but excludes charge uses and
+derived openness, so placements update the existing scene instead of rebuilding
+it. Stop keeps only committed charge/gate changes; Reset restores all uses,
+positions, power relationships and energy. The renderer never applies effects.
 
 The world stores scenario version, revision, grid, blocked cells, objects with stable IDs and positions, zones, robot position/facing/held object, energy and completed events. Serialize canonical state deterministically for equality/hashing. Keep animation progress outside authoritative world state.
 
@@ -71,6 +139,14 @@ type Action =
   | { kind: "pick_up"; objectId: string }
   | { kind: "place"; destinationId: string };
 ```
+
+These are canonical actions inside the application and saved records. Since the
+October 29 inference continuation, compact/3 generates exact-length wire tuples:
+`["move_to", targetId, avoidZoneIds]`, `["pick_up", objectId]` and
+`["place", destinationId]`. The parser checks arity, IDs and bounds before
+normalizing them into the objects above. Saved records require canonical objects;
+old compact/1 and compact/2 records remain replayable. This changes encoding,
+not simulator semantics, and new comparisons require the matching prompt/decoding.
 
 Proposed limits: 1-12 actions; interpretation/question/reason at most 240 characters; at most 4 clarification option IDs; instruction at most 1,000 characters; at most 3 question-answer rounds; request budget 4,096 tokens including up to 768 output tokens, verified using the pinned runtime tokenizer. Exact schema and limits are frozen after the model proof. A response can ask a question or propose a plan, never both. Reject unknown keys, wrong types, unknown IDs and truncated/oversized output.
 

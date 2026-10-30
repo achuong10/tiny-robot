@@ -1401,3 +1401,44 @@ Changes remain uncommitted. No hosted CI, public release, model promotion or
 normal player save modification. New-level CPU, installed/native interaction,
 network-disabled operation, other-OS coverage and intended-user puzzle difficulty
 remain unverified. Earlier acceptance/qualification retains its original scope.
+
+## Repository review fixes, October 30
+
+Changes from source base 16485b9:
+
+- RoomView waits for Pixi initialization before reporting a world as displayed.
+  Cross-lesson replay no longer advances through unseen opening frames. The
+  ready transition presents an unchanged pending world; replaced scenes still
+  cannot acknowledge stale frames. Renderer failure displays the current text
+  room summary, and retry waits for the replacement canvas.
+- Model license links invoke a native command accepting only a catalog model
+  ID. The host resolves its fixed license URL and opens the default browser;
+  unknown IDs, URLs and paths are rejected. Windows initializes COM on its
+  blocking worker before ShellExecuteW. macOS/Linux use their desktop URL
+  launchers. Errors remain visible for retry; browser previews retain links.
+- Happy DOM 21.0.4 is a pinned development-only dependency for real React effect
+  tests. Eight component regressions cover delayed initialization, every replay
+  frame, stale callbacks, superseded loads, StrictMode, failure/retry, native
+  license IPC/errors and browser navigation. Two native tests cover the catalog
+  allowlist and rejected arbitrary targets. Rust dependency resolutions are
+  unchanged; only Windows API features were added.
+
+Passed: `npm run check` (**513 tests / 16 files**, TypeScript and **48 portable
+plan links**), `npm run build`, `npm run fixture`, `npm run test:native -- --offline`
+(**14 tests**, repo-local TEMP/TMP), and cached/offline `npm run build:desktop`.
+The native compiler's sandbox hard-link warning used copying instead; tests passed.
+
+The production RoomView/renderer browser probe replayed all ten marked-strip
+steps after switching layouts: the first acknowledgement was at 41 ms with a
+canvas present, and the final frame settled at 3250 ms. Every callback had a
+canvas; no console warnings/errors occurred. These are scripted rendering
+observations, not model inference. Keyboard Enter opened model details and
+activated the production license link through a labeled mocked IPC host. The
+visible simulated launcher error cleared on retry, with focus retained.
+
+An isolated Rust probe imported the production catalog/opener modules without
+starting the game or accessing player saves. Its actual Windows opener handed
+the fixed Gemma license URL to the default browser successfully and rejected an
+arbitrary URL. The complete installed-app link journey and macOS/Linux launchers
+were not exercised. No model downloads, inference/qualification runs, installer
+changes, hosted CI or publication occurred. Earlier qualification limits remain.

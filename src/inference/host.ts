@@ -32,6 +32,7 @@ export const host = {
   cancelDownload: (operationId: string) => call<void>("cancel_download", { operationId }),
   cancelLoad: (operationId: string) => call<void>("cancel_load", { operationId }),
   remove: (id: string) => call<void>("remove_model", { id }),
+  openModelLicense: (id: string) => call<void>("open_model_license", { id }),
   load: (id: string, operationId: string = crypto.randomUUID()) => call<RuntimeInfo>("load_model", { id, operationId }),
   unload: () => call<void>("unload_model"),
   generate: (sessionId: string, request: ModelRequest, maxOutputTokens = request.maxOutputTokens, requestId: string = crypto.randomUUID()) =>

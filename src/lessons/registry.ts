@@ -1,10 +1,14 @@
+import { CURRICULUM } from "./curriculum.ts";
+import { MECHANICS_LESSONS } from "./mechanics.ts";
+import { PUZZLE_LESSONS } from "./puzzles.ts";
 import { firstRoom } from "./first-room.ts";
+import { combinedChallenge, contextRule, coordinatedDelivery } from "./advanced.ts";
 import type { Card, Evaluator, Lesson, LessonInfo } from "./lesson.ts";
 import { markedStrip } from "./marked-strip.ts";
 import { cardEvaluator, taskCard } from "./task-card.ts";
 
-// The three lessons, in order. Each is data plus a private evaluator.
-export const LESSONS: readonly Lesson[] = [firstRoom, markedStrip, taskCard];
+// Increasing difficulty, with stable identities for existing saves.
+export const LESSONS: readonly Lesson[] = [firstRoom, markedStrip, taskCard, contextRule, coordinatedDelivery, combinedChallenge, ...CURRICULUM, ...MECHANICS_LESSONS, ...PUZZLE_LESSONS];
 
 export const lessonById = (id: string): Lesson => LESSONS.find(l => l.info.id === id) ?? firstRoom;
 

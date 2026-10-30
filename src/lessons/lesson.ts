@@ -7,10 +7,14 @@ import type { World } from "../domain/world.ts";
 // zone descriptions are the only lesson text that reaches the model, through
 // observe(). Evaluators and feedback stay outside inference.
 
+export type DeliveryTarget = Readonly<{ cubeId: string; dockId: string }>;
 export type LessonInfo = Readonly<{
   id: string; version: number; number: number; title: string;
   goal: string; suggestion: string; zoneDescriptions: Readonly<Record<string, string>>;
   create: () => World;
+  goalDeliveries?: readonly DeliveryTarget[];
+  goalCubes?: readonly string[];
+  puzzle?: Readonly<{ chapter: string; hints: readonly string[]; assistance: string }>;
 }>;
 
 // A private task card: shown to the player, never sent to the model.

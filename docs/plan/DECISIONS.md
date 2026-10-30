@@ -89,3 +89,50 @@ remain provisional 1.0 and Light remains unqualified. Alex then selected "Record
 these blockers; finish local work" for Linux desktop/Mac access, three beginner
 testers and network-disabled testing. Those checks stay unverified; the decision
 does not turn them into passes or approve P4/P5, P6/P7 or release.
+
+October 29, 2026 (level expansion): Alex requested more levels with increasing
+difficulty and selected three additions: 4 Give context, 5 Coordinate deliveries,
+6 Combine requirements. The selected product scope is now six lessons in the
+same room. Level 6 combines two cube-to-dock assignments, strip avoidance and a
+24-energy budget. This supersedes the original three-lesson limit, without
+changing the offline purpose, simulator authority, cross-platform targets or
+release boundaries. Earlier three-lesson model and offline evidence retains its
+original scope; the added lessons need separate checks and model qualification.
+
+
+October 29, 2026 (second expansion): Alex requested “build me 14 more
+lessons/levels.” The selected scope is twenty authored levels. The continuation
+keeps the original six identities and adds multiple restrictions, reserves,
+three-cube assignments, manifests, occupied docks, buffers, divider walls and
+multi-turn rotations. Existing actions, the 12-action turn limit, local/offline
+purpose, save formats, score formula and cross-platform targets stay selected.
+Development/model checks are separate from learner acceptance and qualification;
+no commit, push, download, hosted CI or release was requested.
+
+
+October 29, 2026 (equipment expansion): Alex requested ten more levels with
+increasing difficulty and new mechanics. Selected scope becomes thirty levels.
+L21–L30 introduce pressure-plate gates, limited-use chargers triggered by
+placement, and heavy carrying steps, then combine them into relay/reassignment
+puzzles. The simulator owns every gate, charge and energy transition. No new
+action kinds, native command capabilities, downloads or cloud services are
+needed. Prompt p6-mechanics-1 adds equipment rules only when equipment is present;
+compact/3 and the twelve-action bound remain. Old turn/pair replay remains
+supported; exact reruns require current-prompt records. Earlier qualification
+and learner acceptance keep their original scope. No commit or push requested.
+
+
+October 29, 2026 (seventy-level puzzle campaign): Alex requested seventy varying
+levels of increasing difficulty, progressively less guidance and more mechanics.
+Selected scope is now one hundred levels. The continuation adds seven chapters,
+keyed sockets, memory gates, multi-plate AND gates, atomic single-hop cube
+transfers and directional floor entry, then combines them with earlier mechanics.
+Boards expand within bounded 6×6–8×8 sizes; later vaults use four cubes. Optional
+clues fade from three to two to one, then none for levels 76–100. Automatic
+feedback states facts and never prints a solution sequence; goals/rules remain
+available. Source tuning and authored solution witnesses are developer-only;
+no solver or procedural generation runs in play. The three actions, turn safety
+bounds, score formula, offline purpose and native capability surface stay.
+Development feasibility, goal-only model results and learner difficulty are
+separate claims. Prior qualification/acceptance is not extended. No commit,
+push, model download, hosted CI or release requested.

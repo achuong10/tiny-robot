@@ -11,6 +11,10 @@ import { deliveryFixture, firstRoom } from "../src/lessons/first-room.ts";
 import type { Lesson } from "../src/lessons/lesson.ts";
 import { markedStrip, STRIP, stripDelivery } from "../src/lessons/marked-strip.ts";
 import { cardDelivery, taskCard } from "../src/lessons/task-card.ts";
+import { authoredDelivery, combinedChallenge, contextRule, coordinatedDelivery, pairedDelivery } from "../src/lessons/advanced.ts";
+import { curriculumFixtures } from "./curriculum-fixtures.ts";
+import { mechanicsFixtures } from "./mechanics-fixtures.ts";
+import { puzzleFixtures } from "./puzzle-fixtures.ts";
 
 const scenarios: readonly (readonly [Lesson, string, readonly Action[], boolean])[] = [
   [firstRoom, "deliver A", deliveryFixture, true],
@@ -18,6 +22,11 @@ const scenarios: readonly (readonly [Lesson, string, readonly Action[], boolean]
   [markedStrip, "deliver A across the strip", stripDelivery(false), false],
   [taskCard, "deliver A to the card's dock", cardDelivery("dock-2"), true],
   [taskCard, "deliver A to the other dock", cardDelivery("dock-1"), false],
+  [contextRule, "deliver the red return using the workshop rule", authoredDelivery("cube-a", "dock-2"), true],
+  [coordinatedDelivery, "deliver both assigned cubes", pairedDelivery(), true],
+  [coordinatedDelivery, "only one of two deliveries", authoredDelivery("cube-a", "dock-2"), false],
+  [combinedChallenge, "deliver both around the strip within 24 energy", pairedDelivery(true), true],
+  [combinedChallenge, "deliver both but cross the strip", pairedDelivery(), false],
 ];
 const results = scenarios.map(([lesson, name, actions, expectMet]) => {
   const result = runPlan(lesson.info.create(), actions);
@@ -41,6 +50,17 @@ session = turn(session, 2, [{ kind: "move_to", targetId: "dock-1", avoidZoneIds:
 const history = markedStrip.evaluator.evaluate(session.world, session.facts);
 const historyPass = history.delivered && history.route === "missed" && !history.met && session.turns === 2;
 
-console.log(JSON.stringify({ mode: "scripted-fixture", scenarios: results,
+const curriculum = [...curriculumFixtures, ...mechanicsFixtures, ...puzzleFixtures].map(({ lesson, stages }) => {
+  let s = createAttempt(lesson.info.create(), lesson.info.zoneDescriptions, "fixture");
+  let errors = false;
+  for (const [i, actions] of stages.entries()) {
+    s = turn(s, i + 1, actions);
+    errors ||= s.outcome?.kind !== "executed" || s.outcome.error !== null;
+  }
+  const evaluation = lesson.evaluator.evaluate(s.world, s.facts);
+  return { lesson: lesson.info.id, turns: s.turns, energyLeft: s.world.energy, evaluation, pass: !errors && evaluation.met };
+});
+
+console.log(JSON.stringify({ mode: "scripted-fixture", scenarios: results, curriculum,
   session: { lesson: markedStrip.info.id, turns: session.turns, facts: session.facts, evaluation: history, pass: historyPass } }, null, 2));
-if (!results.every(r => r.pass) || !historyPass) process.exitCode = 1;
+if (!results.every(r => r.pass) || !curriculum.every(r => r.pass) || !historyPass) process.exitCode = 1;

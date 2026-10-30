@@ -1,5 +1,29 @@
 # Build Sequence
 
+October 29 first expansion: the selected scope became six lessons. Levels 4–6 add
+context, coordinated deliveries and combined requirements on the existing room
+and simulator; see [Lessons](LESSONS.md). The P0–P5 sequence below records the
+original three-lesson stages. New lesson implementation and development checks
+do not extend earlier acceptance, model qualification or offline coverage.
+
+Alex then requested levels 7–20. The current implementation scope is twenty
+lessons, with matching private evaluators, saved/replayed/comparison turns and
+rendered layouts. The larger selector, third cube and internal dividers use the
+existing UI and simulator. Added checks do not close earlier release gates.
+
+The next requested expansion brings scope to thirty levels (21–30 add physical
+equipment). Verify simulator transitions, stopped/uncommitted effects, public
+observations, changed prompt version, old replay compatibility, saved charge
+evidence, renderer state updates and actual model replies. The native command
+surface and three model actions remain unchanged.
+
+The seventy-level puzzle request brings scope to one hundred. It adds fixed
+chapter data, five further mechanics, 6–8-cell boards, four-cube tasks and fading
+optional clues. Verify every authored witness, private input boundaries, atomic
+failure/cancellation, persisted metadata, animation and actual local inference.
+Goal-only results stay separate from coached feasibility. No generator or solver
+runs during play; source authoring is a developer-only command.
+
 > Current status, October 26: P0 native checks passed, P2 visual proof accepted, and Alex fully accepted the private Windows P3 lesson 1 build. P4 lessons and the P5 choice/comparison implementation are built privately on Windows and await review. P1 and release model qualification remain open; Qwen3 is a labeled comparison candidate. Network-disabled testing remains deferred/unverified and no additional beginner session is claimed; these evidence limits carry forward into qualification. Root README.md and docs/verification.md own actual results and artifact identity. Public release and cross-platform qualification remain separate.
 
 

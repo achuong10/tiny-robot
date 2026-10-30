@@ -6,7 +6,11 @@ import { createStripRoom, stripDelivery } from "../src/lessons/marked-strip.ts";
 import { cardDelivery, createCardRoom } from "../src/lessons/task-card.ts";
 import { MOTION, depth, layoutKey, poseAt, restPose, stepBetween, timing } from "../src/rendering/motion.ts";
 import { LESSONS } from "../src/lessons/registry.ts";
+import { authoredDelivery, combinedChallenge, contextRule, coordinatedDelivery, pairedDelivery } from "../src/lessons/advanced.ts";
 import { turnControls } from "../src/ui/turn-controls.ts";
+import { curriculumFixtures } from "../scripts/curriculum-fixtures.ts";
+import { mechanicsFixtures } from "../scripts/mechanics-fixtures.ts";
+import { puzzleFixtures } from "../scripts/puzzle-fixtures.ts";
 
 const room = createFirstRoom();
 const deliveries = ["cube-a", "cube-b"].map(id => ({ id, frames: runPlan(room, scriptedDelivery(id)).frames }));
@@ -68,8 +72,11 @@ describe("room layouts", () => {
   const traces = [
     { room: createStripRoom(), plans: [stripDelivery(false), stripDelivery(true)] },
     { room: createCardRoom(), plans: [cardDelivery("dock-1"), cardDelivery("dock-2")] },
+    { room: contextRule.info.create(), plans: [authoredDelivery("cube-a", "dock-2")] },
+    { room: coordinatedDelivery.info.create(), plans: [pairedDelivery(), pairedDelivery(false, true)] },
+    { room: combinedChallenge.info.create(), plans: [pairedDelivery(true), pairedDelivery(true, true)] },
   ];
-  it("animates every committed step of the lesson 2 and 3 deliveries within one layout", () => {
+  it("animates every committed delivery step, including multi-cube and exhausted plans, within one layout", () => {
     for (const { room: start, plans } of traces) for (const plan of plans) {
       const worlds = [start, ...runPlan(start, plan).frames.map(f => f.world)];
       expect(worlds.slice(1).map((next, i) => stepBetween(worlds[i] ?? start, next)?.kind)).not.toContain(undefined);
@@ -86,7 +93,7 @@ describe("room layouts", () => {
 
 describe("turn presentation boundary", () => {
   it("keeps turn-replacing controls locked through the final animation of every lesson", () => {
-    const plans = [scriptedDelivery("cube-a"), stripDelivery(false), cardDelivery("dock-2")];
+    const plans = [scriptedDelivery("cube-a"), stripDelivery(false), cardDelivery("dock-2"), authoredDelivery("cube-a", "dock-2"), pairedDelivery(), pairedDelivery(true), ...curriculumFixtures.map(f => f.stages[0]!), ...mechanicsFixtures.map(f => f.stages[0]!), ...puzzleFixtures.map(f => f.stages[0]!)];
     for (const [i, lesson] of LESSONS.entries()) {
       let s = createAttempt(lesson.info.create(), lesson.info.zoneDescriptions, "fixture");
       expect(turnControls(s, s.world).busy).toBe(false);

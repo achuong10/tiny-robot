@@ -1,5 +1,10 @@
 # Verification and Release Gates
 
+October 29 scope update: the acceptance target now covers one hundred levels. Add separate
+coverage for levels 4–100; historical three-lesson results remain historical.
+The expansion's development smoke run is not frozen model qualification or
+installed/offline acceptance. Root docs/verification.md records its evidence.
+
 ## Evidence rules
 
 Root docs/verification.md records executed tests, local inference measurements and Windows prototype checks through P3. This document defines acceptance criteria for the complete product; passing a prototype check does not close every release gate. Keep fixture-based integration results, actual local inference measurements and learner observations separate. Do not populate results with predictions. Website `docs/evidence.md` receives only verified measurements under its existing owner-supplied evidence rule.
@@ -10,8 +15,8 @@ Root docs/verification.md records executed tests, local inference measurements a
 | --- | --- | --- |
 | World reducer | Bounds/walls, occupied cells, adjacent pickup/place, carrying capacity, energy exhaustion | No illegal state; correct event history and cost |
 | Pathfinding | Reachable/unreachable approach, tie-break, marked-zone avoidance and unconstrained crossing | Deterministic legal route; no hidden objective-driven avoidance |
-| Objectives | Correct/wrong cube, correct destination, strip crossed then exited, guessed versus clarified destination | Separate physical success, route constraint and uncertainty facts |
-| Teaching feedback | Explicit-instruction success/failure, ambiguous success, success after clarification | Outcome remains factual; no inferred ambiguity, lucky guess or learner blame from the result alone |
+| Objectives | Correct/wrong cube, correct destination, strip crossed then exited, guessed versus clarified destination, both assignments versus partial/swapped delivery, route plus energy | Separate physical success, route constraint and uncertainty facts; no completion for one of two deliveries |
+| Teaching feedback | Explicit-instruction success/failure, ambiguous success, success after clarification, swapped cubes with no buffer, exhausted battery | Outcome remains factual; explain Reset for unrecoverable states; no inferred ambiguity, lucky guess or learner blame from the result alone |
 | Model context | Each lesson and clarification request | Exact allowlisted observation; no private goal, card, evaluator or unrelated transcript |
 | Parser | Truncated JSON, unknown action/ID/key, excessive list/text, wrong types, markdown/HTML | Rejected or safely rendered; no arbitrary code, native action or hidden repair |
 | Turns and score | Partial progress carried across Run, Stop and Reset; clarification replies inside one turn; session-wide evaluation; multiplier lookup; unmet objective | Correct turn count and carried world; Reset restores snapshot and count; no score without a met objective |

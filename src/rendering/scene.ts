@@ -1,5 +1,6 @@
 import "pixi.js/unsafe-eval"; // the app CSP has no 'unsafe-eval'
 import { Application, Container, FillGradient, Graphics, Matrix, Sprite, Text, Texture } from "pixi.js";
+import { gateOpen } from "../domain/world.ts";
 import type { World } from "../domain/world.ts";
 import { TILE, depth, poseAt, project, restPose, stepBetween, timing } from "./motion.ts";
 import type { Facing, Point, Pose, Step } from "./motion.ts";
@@ -23,6 +24,8 @@ type Faces = Readonly<{ top: number; left: number; right: number }>;
 const CUBE_ART: Readonly<Record<string, Faces & { letter: string }>> = {
   "cube-a": { top: 0xf25a52, left: 0xdc3b36, right: 0xb52b29, letter: "A" },
   "cube-b": { top: 0x5592f2, left: 0x3070de, right: 0x2457b5, letter: "B" },
+  "cube-c": { top: 0xe6b83d, left: 0xb88b21, right: 0x92701a, letter: "C" },
+  "cube-d": { top: 0x67b78b, left: 0x348761, right: 0x246949, letter: "D" },
 };
 const OTHER_CUBE = { top: 0xd8d4cc, left: 0xbdb8ae, right: 0xa29d93, letter: "?" };
 
@@ -143,8 +146,10 @@ function drawRoom(size: number): { base: Container; walls: Container; front: Con
   const right = [[0.9, 94], [1.1, 106], [1.2, 82], [0.5, 120], [1.0, 88], [1.0, 76], [0.52, 64]] as const;
   let at = 0;
   for (const [len, h] of left) { blocks.push({ u0: -WALL, v0: at, u1: 0, v1: at + len, h, along: "v" }); at += len; }
+  if (N > 6) while (at < N + LIP) { const end = Math.min(N + LIP, at + 0.9); blocks.push({ u0: -WALL, v0: at, u1: 0, v1: end, h: 76 + 10 * (blocks.length % 2), along: "v" }); at = end; }
   at = 0;
   for (const [len, h] of right) { blocks.push({ u0: at, v0: -WALL, u1: at + len, v1: 0, h, along: "u" }); at += len; }
+  if (N > 6) while (at < N + LIP) { const end = Math.min(N + LIP, at + 0.9); blocks.push({ u0: at, v0: -WALL, u1: end, v1: 0, h: 74 + 12 * (blocks.length % 2), along: "u" }); at = end; }
   // Height of the wall top at a point along the left (u < 0) or right (v < 0) wall.
   const top = (u: number, v: number): number => blocks.find(k => u >= k.u0 && u <= k.u1 && v >= k.v0 && v <= k.v1)?.h ?? 0;
   blocks.sort((a, b) => (a.u0 + a.u1 + a.v0 + a.v1) - (b.u0 + b.u1 + b.v0 + b.v1));
@@ -294,7 +299,7 @@ function badge(text: string): Container {
   return root;
 }
 
-function drawCube(id: string): Container {
+function drawCube(id: string, heavy = false): Container {
   const art = CUBE_ART[id] ?? OTHER_CUBE, s = CUBE / 2, h = CUBE * TILE.v * 0.92;
   const root = new Container(), g = new Graphics();
   box(g, -s, -s, s, s, 0, h, art);
@@ -310,6 +315,9 @@ function drawCube(id: string): Container {
   letter.anchor.set(0.5); letter.position.set(50, 54); letter.alpha = 0.94;
   faceArt.addChild(letter); face.addChild(faceArt);
   root.addChild(g, face);
+  if (heavy) {
+    const mark = badge("2E"); mark.position.set(0, -h - 3); root.addChild(mark);
+  }
   return root;
 }
 
@@ -399,6 +407,8 @@ export class RoomScene {
   private readonly back: View;
   private readonly cubes = new Map<string, { art: Container; shadow: Sprite }>();
   private readonly pulses = new Map<string, Container>();
+  private readonly gates = new Map<string, { art: Graphics; open: boolean | null }>();
+  private readonly chargers = new Map<string, Text>();
   private pulseId: string | null = null;
   private readonly bounds: { x: number; y: number; w: number; h: number };
   private readonly shadowTexture = softShadowTexture();
@@ -426,10 +436,24 @@ export class RoomScene {
     drop.anchor.set(0.5); drop.position.set(c.x, c.y + 26); drop.width = N * TILE.w * 1.25; drop.height = N * TILE.h * 1.05; drop.alpha = 0.75;
     const floorObjects = new Container();
     for (const id of Object.keys(world.zones).sort()) floorObjects.addChild(drawZone(world.zones[id] ?? []));
+    for (const lane of world.lanes ?? []) {
+      const decal = floorDecal(lane.cell.x, lane.cell.y, 2), arrow = new Graphics();
+      arrow.roundRect(-43, -43, 86, 86, 10).fill({ color: 0x75b4aa, alpha: 0.55 });
+      arrow.poly([-30, -6, 8, -6, 8, -25, 32, 0, 8, 25, 8, 6, -30, 6]).fill(0x164e49);
+      arrow.position.set(50, 50); arrow.rotation = lane.direction === "east" ? 0 : lane.direction === "south" ? Math.PI / 2 : lane.direction === "west" ? Math.PI : -Math.PI / 2;
+      decal.art.addChild(arrow); floorObjects.addChild(decal.root);
+    }
     for (const d of world.docks) {
       const art = drawDock(d.cell);
       floorObjects.addChild(art.root);
       this.pulses.set(d.id, art.pulse);
+      const plate = (world.gates ?? []).some(g => g.plateId === d.id || g.requires?.includes(d.id));
+      if (plate || d.charge || d.transferTo) {
+        const decal = floorDecal(d.cell.x, d.cell.y, 4.5);
+        decal.art.addChild(new Graphics().roundRect(10, 10, 80, 80, 8)
+          .stroke({ width: 8, color: d.transferTo ? 0x586fd3 : plate ? 0x9b65c2 : 0x16836c }));
+        floorObjects.addChild(decal.root);
+      }
     }
 
     this.front = robotView(true); this.back = robotView(false);
@@ -437,16 +461,38 @@ export class RoomScene {
     this.robot.addChild(this.robotArt);
     this.robotShadow = this.shadowSprite(60, 26);
     this.actors.sortableChildren = true;
+    // Internal divider cells are simulator obstacles, distinct from painted
+    // zones. Draw them in depth order with actors so the route is readable.
+    for (const cell of world.walls) {
+      const obstacle = new Graphics();
+      box(obstacle, cell.x + 0.04, cell.y + 0.04, cell.x + 0.96, cell.y + 0.96, 0, 34,
+        { top: C.wallTop, left: C.wallLeft, right: C.wallRight });
+      obstacle.zIndex = depth(cell.x + 0.5, cell.y + 0.5) * 100;
+      this.actors.addChild(obstacle);
+    }
+    for (const gate of world.gates ?? []) {
+      const art = new Graphics(); art.zIndex = depth(gate.cell.x + 0.5, gate.cell.y + 0.5) * 100;
+      this.gates.set(gate.id, { art, open: null }); this.actors.addChild(art);
+      const name = badge(`${gate.latch ? "L" : "G"}${gate.label.replace(/\D+/g, "")}${gate.requires?.length ? "&" : ""}`), p = project(gate.cell.x + 0.5, gate.cell.y + 0.5, 43);
+      name.position.set(p.x, p.y); name.zIndex = art.zIndex + 1; this.actors.addChild(name);
+    }
     this.actors.addChild(this.robot);
     for (const cube of world.cubes) {
-      const art = drawCube(cube.id), shadow = this.shadowSprite(66, 30);
+      const art = drawCube(cube.id, cube.moveCost === 2), shadow = this.shadowSprite(66, 30);
       this.cubes.set(cube.id, { art, shadow });
       this.actors.addChild(art);
     }
     for (const d of world.docks) {
-      const b = badge(d.label.replace(/\D+/g, "") || d.label), p = project(d.cell.x + 0.9, d.cell.y + 0.14, 4); // right corner, clear of cube letters
+      const number = d.label.replace(/\D+/g, "") || d.label;
+      const isPlate = (world.gates ?? []).some(g => g.plateId === d.id || g.requires?.includes(d.id));
+      const b = badge(`${d.transferTo ? "T" : isPlate ? "P" : d.charge ? "+" : ""}${number}${d.accepts ? `:${d.accepts.map(id => id.slice(5).toUpperCase()).join("")}` : ""}`), p = project(d.cell.x + 0.9, d.cell.y + 0.14, 4); // right corner, clear of cube letters
       b.position.set(p.x, p.y); b.zIndex = depth(d.cell.x + 0.9, d.cell.y + 0.14) * 100;
       this.actors.addChild(b);
+      if (d.charge) {
+        const count = new Text({ text: "", style: { fontFamily: FONT, fontSize: 11, fontWeight: "700", fill: 0x09604e }, resolution: 2 });
+        const at = project(d.cell.x + 0.4, d.cell.y + 0.7, 6); count.anchor.set(0.5); count.position.set(at.x, at.y);
+        count.zIndex = b.zIndex + 1; this.chargers.set(d.id, count); this.actors.addChild(count);
+      }
     }
     // A neutral name on the front edge of each marked area.
     for (const id of Object.keys(world.zones).sort()) {
@@ -513,7 +559,7 @@ export class RoomScene {
     if (!a) return;
     this.anim = null;
     this.facing = a.step.facing; this.world = a.next; this.pose = restPose(a.next, this.facing);
-    if (a.step.kind === "place") { const to = a.step.to; this.pulseId = a.next.docks.find(d => d.cell.x === to.x && d.cell.y === to.y)?.id ?? null; this.pulseAt = performance.now(); }
+    if (a.step.kind === "place" || a.step.kind === "transfer") { const to = a.step.to; this.pulseId = a.next.docks.find(d => d.cell.x === to.x && d.cell.y === to.y)?.id ?? null; this.pulseAt = performance.now(); }
     a.done();
   }
 
@@ -530,6 +576,17 @@ export class RoomScene {
       if (el >= a.turn + a.action) this.finish();
       else if (el < a.turn) { turn = { p: el / a.turn, from: a.from, to: a.step.facing }; this.pose = restPose(a.prev, a.from); }
       else { t = (el - a.turn) / a.action; this.pose = poseAt(a.prev, a.step, t); }
+    }
+    for (const gate of this.world.gates ?? []) {
+      const view = this.gates.get(gate.id), open = gateOpen(this.world, gate);
+      if (!view || view.open === open) continue;
+      view.open = open; view.art.clear();
+      box(view.art, gate.cell.x + 0.08, gate.cell.y + 0.08, gate.cell.x + 0.92, gate.cell.y + 0.92, 0, open ? 4 : 34,
+        open ? { top: 0x55b28e, left: 0x2e8865, right: 0x21694e } : { top: 0xe5b259, left: 0xb77637, right: 0x945828 });
+    }
+    for (const d of this.world.docks) if (d.charge) {
+      const label = this.chargers.get(d.id), text = d.charge.uses ? `+${d.charge.amount} (${d.charge.uses})` : "spent";
+      if (label && label.text !== text) label.text = text;
     }
     const step = this.anim?.step ?? null, moving = !!this.anim && !turn;
     const pose = this.pose, motion = !this.reduced;
@@ -572,6 +629,7 @@ export class RoomScene {
     for (const cp of pose.cubes) {
       const rig = this.cubes.get(cp.id);
       if (!rig) continue;
+      rig.art.alpha = moving && step?.kind === "transfer" && step.cubeId === cp.id ? Math.abs(2 * t - 1) : 1;
       const e = ease(cp.hand);
       carry = Math.max(carry, e);
       if (cp.floor && e < 1) {

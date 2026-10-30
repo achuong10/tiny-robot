@@ -6,6 +6,7 @@ import type { ComparableTurn } from "../src/application/comparison.ts";
 import { firstRoom, scriptedDelivery } from "../src/lessons/first-room.ts";
 import { markedStrip } from "../src/lessons/marked-strip.ts";
 import { taskCard } from "../src/lessons/task-card.ts";
+import { combinedChallenge, contextRule, coordinatedDelivery } from "../src/lessons/advanced.ts";
 import type { Lesson } from "../src/lessons/lesson.ts";
 import { DECODING } from "../src/inference/contract.ts";
 import type { CatalogModel } from "../src/inference/host.ts";
@@ -33,6 +34,18 @@ const save = (s: Attempt, lesson: Lesson, suppliedExchanges = 0): ComparableTurn
 const source = (lesson = firstRoom) => save(finish(reduce(createAttempt(lesson.info.create(), lesson.info.zoneDescriptions, "old-runtime"), { type: "run", instruction: "Deliver cube A", requestId: "a" })), lesson);
 
 describe("comparison isolation and matching", () => {
+  it("reconstructs each new lesson's private evaluator and goal for comparison", () => {
+    for (const lesson of [contextRule, coordinatedDelivery, combinedChallenge]) {
+      const t = source(lesson), restored = comparisonLesson(t);
+      expect(restored.info.goal).toBe(lesson.info.goal);
+      expect(restored.info.goalDeliveries).toEqual(lesson.info.goalDeliveries);
+      expect(restored.evaluator.id).toBe(lesson.evaluator.id);
+      const s = startComparison(t, "Try both assignments", "new-model", "b");
+      expect(s.world).toEqual(t.startWorld);
+      expect(restored.evaluator.evaluate(s.world, s.facts).met).toBe(false);
+      expect(parseSessions(JSON.stringify({ version: 2, turns: [t] })).notice).toBeNull();
+    }
+  });
   it("starts from the saved turn, retaining previous session violations and turn count without touching the source", () => {
     const a = { ...source(markedStrip), turn: 4, factsBefore: { enteredZoneIds: ["marked-strip"], avoidRequestedZoneIds: [], asked: true } };
     const before = structuredClone(a);
@@ -113,10 +126,18 @@ describe("comparison persistence and preferences", () => {
     const a = source();
     expect(comparable({ ...a, version: 2, settings: undefined } as unknown as ComparableTurn)).toBe(false);
     for (const bad of [{ ...settings, thinking: true }, { ...settings, contextTokens: 1 }, { ...settings, topP: 8 }, { ...settings, temperature: NaN }]) expect(validSettings(bad)).toBe(false);
-    for (const decoding of ["compact/1", DECODING]) expect(validSettings({ ...settings, decoding })).toBe(true);
+    for (const decoding of ["compact/1", "compact/2", DECODING]) expect(validSettings({ ...settings, decoding })).toBe(true);
     expect(validSettings({ ...settings, decoding: "compact/9" })).toBe(false);
     const bad = { ...a, suppliedExchanges: 1 };
     expect(parseSessions(JSON.stringify({ version: 2, turns: [bad] })).value.turns).toEqual([]);
+  });
+  it("keeps compact/2 recordings replayable without claiming a current exact comparison", () => {
+    const a = source(), old = { ...a, promptVersion: "p1-dev-2", settings: { ...settings, decoding: "compact/2" } };
+    const loaded = parseSessions(JSON.stringify({ version: 2, turns: [old] }));
+    expect(loaded.notice).toBeNull();
+    expect(loaded.value.turns).toEqual([old]);
+    expect(comparable(old)).toBe(false);
+    expect(parseComparisons(JSON.stringify({ version: 1, pairs: [{ id: "old", at: old.at, mode: "prompt", a: old, b: old }] })).value.pairs).toHaveLength(1);
   });
   it("validates remembered catalog selection and recovers missing or invalid preferences", () => {
     expect(parsePreferences('{"version":1,"modelId":"m"}', ["m"]).value.modelId).toBe("m");

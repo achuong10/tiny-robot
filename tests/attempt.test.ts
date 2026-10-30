@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { mechanicsFixtures } from "../scripts/mechanics-fixtures.ts";
+import { gateOpen } from "../src/domain/world.ts";
 import { createAttempt, pendingRequest, reduce } from "../src/application/attempt.ts";
 import type { Attempt, AttemptEvent } from "../src/application/attempt.ts";
 import { noFacts } from "../src/application/facts.ts";
@@ -20,6 +22,37 @@ const ticket = (s: Attempt) => { if (!s.pending) throw new Error("no pending req
 const runAll = (s: Attempt) => { while (s.phase === "executing") s = reduce(s, { type: "advance" }); return s; };
 
 describe("attempt lifecycle", () => {
+  it("keeps a delivery plan without place incomplete until the model proposes placement", () => {
+    let s = reduce(fresh(), { type: "run", instruction: "Deliver A onto Dock 1", requestId: "r1" });
+    s = runAll(reduce(s, { type: "reply", ticket: ticket(s), raw: JSON.stringify({
+      kind: "plan", interpretation: "Carry A to the dock.",
+      actions: [["move_to", "cube-a", []], ["pick_up", "cube-a"], ["move_to", "dock-1", []]],
+    }) }));
+    expect(s.outcome).toEqual({ kind: "executed", error: null });
+    expect(s.plan?.reply.actions).toHaveLength(3);
+    expect(s.world.held).toBe("cube-a");
+    expect(objectiveComplete(s.world)).toBe(false);
+    s = reduce(s, { type: "run", instruction: "Put it down", requestId: "r2" });
+    s = runAll(reduce(s, { type: "reply", ticket: ticket(s), raw: JSON.stringify({
+      kind: "plan", interpretation: "Place the held cube.", actions: [["place", "dock-1"]],
+    }) }));
+    expect(objectiveComplete(s.world)).toBe(true);
+    expect(s.turns).toBe(2);
+  });
+  it("executes compact wire actions exactly like saved object actions and rejects malformed tuples before mutation", () => {
+    const start = reduce(fresh(), { type: "run", instruction: "Deliver A", requestId: "r" });
+    const tuple = JSON.stringify({ kind: "plan", interpretation: "Deliver Red cube A to Dock 1.", actions: [
+      ["move_to", "cube-a", []], ["pick_up", "cube-a"], ["move_to", "dock-1", []], ["place", "dock-1"],
+    ] });
+    const play = (raw: string) => runAll(reduce(start, { type: "reply", ticket: ticket(start), raw }));
+    const canonical = play(deliver), compact = play(tuple);
+    expect(compact.world).toEqual(canonical.world);
+    expect(compact.plan).toEqual(canonical.plan);
+    expect(compact.outcome).toEqual(canonical.outcome);
+    const rejected = play(JSON.stringify({ kind: "plan", interpretation: "Deliver.", actions: [["pick_up", "cube-a", "extra"]] }));
+    expect(rejected.outcome?.kind).toBe("invalid_reply");
+    expect(rejected.world).toBe(start.world);
+  });
   it("preserves the lesson across runtime failure and reload, rejecting stale replies", () => {
     let s = apply(fresh(), { type: "run", instruction: "Go", requestId: "r1" });
     s = apply(s, { type: "reply", ticket: ticket(s), raw: deliver }, { type: "advance" }, { type: "advance" }, { type: "stop" });
@@ -314,5 +347,28 @@ describe("session facts", () => {
     // Even a reused request ID cannot match: attempt and revision moved on.
     expect(reduce(s, { type: "reply", ticket: old, raw: plan([pickUp]) })).toBe(s);
     expect(pendingRequest(s)?.request.messages[1]?.content).toContain('"dock-2"');
+  });
+});
+describe("committed equipment state", () => {
+  it("does not charge or power a plate until its placement frame commits", () => {
+    for (const index of [0, 3]) {
+      const { lesson, stages } = mechanicsFixtures[index]!;
+      const initial = lesson.info.create();
+      let s = createAttempt(initial, lesson.info.zoneDescriptions, "equipment-test");
+      s = reduce(s, { type: "run", instruction: "First stage", requestId: "r" });
+      s = reduce(s, { type: "reply", ticket: s.pending!, raw: JSON.stringify({ kind: "plan", interpretation: "First stage", actions: stages[0] }) });
+      expect(s.world).toBe(initial);
+      while (s.cursor < s.plan!.frames.length - 1) s = reduce(s, { type: "advance" });
+      expect(s.phase).toBe("executing");
+      if (index === 0) expect(gateOpen(s.world, s.world.gates![0]!)).toBe(false);
+      else expect(s.world.docks.find(d => d.id === "dock-4")?.charge?.uses).toBe(1);
+      const stopped = reduce(s, { type: "stop" });
+      expect(stopped.world).toBe(s.world);
+      const committed = reduce(s, { type: "advance" });
+      if (index === 0) expect(gateOpen(committed.world, committed.world.gates![0]!)).toBe(true);
+      else expect(committed.world.docks.find(d => d.id === "dock-4")?.charge?.uses).toBe(0);
+      expect(reduce(committed, { type: "reset" }).world).toEqual(initial);
+      expect(reduce(stopped, { type: "runtime", modelSessionId: "reloaded" }).world).toBe(stopped.world);
+    }
   });
 });

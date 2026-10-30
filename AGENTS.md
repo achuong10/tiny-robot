@@ -16,7 +16,7 @@ A browser build does not prove native packaging; a fixture does not prove model 
 Keep package-lock.json and src-tauri/Cargo.lock consistent with dependency changes.
 
 ## Boundaries
-- Preserve the selected local/offline purpose, three-lesson scope and cross-platform targets.
+- Preserve the selected local/offline purpose, hundred-level scope and cross-platform targets.
 - No fixed project-effort caps; retain functional safety bounds and truthful evidence.
 - Model output proposes actions; the deterministic simulator owns world mutation. The renderer never decides outcomes.
 - Never inject private lesson goals into model inputs or present scripts as real inference.

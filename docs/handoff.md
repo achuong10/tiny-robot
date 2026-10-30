@@ -1,88 +1,102 @@
 # Tiny Robot handoff
 
-Updated October 26, 2026, after the private Windows review-package continuation.
-Read AGENTS.md, README.md, docs/plan/README.md and docs/verification.md.
-Check branch, HEAD and full Git status before edits. App/package source base:
-main at f3055b1460a41e092f621669768a1eb4d3cafe1f. The commit containing this handoff
-records evaluation tools and documentation; production app source is unchanged.
+October 29 first scope update: Alex selected levels 4–6: Give context, Coordinate
+deliveries, Combine requirements. That expansion brought the registry to six lessons. New goals
+remain private; the last room combines two assignments, strip avoidance and
+24 energy. The original three-lesson acceptance/qualification evidence below
+does not qualify the expansion. See docs/plan/LESSONS.md and the latest
+verification section for its separate evidence.
+
+Second October 29 expansion: Alex requested fourteen further levels. The
+registry now contains twenty; see docs/plan/LESSONS.md for the progression and
+energy budgets. The new selector supports keyboard navigation; cube C has a
+yellow C symbol, and physical divider cells render as blocks. Model requests
+still contain only observe() output and player text. The latest verification
+section owns the new build and separate model-development evidence.
+
+Third October 29 expansion: Alex requested ten more levels with new mechanics.
+The registry now has thirty. L21–L30 add plate gates, placement-triggered finite
+chargers and heavy carrying costs. Equipment uses the same three validated
+actions, with additive world/save fields and prompt p6-mechanics-1. Old saves and
+pairs replay; exact comparison reruns require a current-prompt turn. Latest
+verification records the rebuilt executable and separate equipment checks.
+
+Fourth October 29 expansion: Alex requested seventy varying puzzle levels with
+increasing difficulty, less guidance and more mechanics. The registry now has
+one hundred levels. docs/plan/PUZZLES.md owns the new chapters/index. New rules
+include keyed sockets, conjunction/memory gates, atomic transfers and entry-only
+arrows. Boards are 6–8 cells wide; late vaults use four cubes. Clues are optional
+and disappear after level 75; feedback is factual. Prompt p6-puzzles-1 and new
+world metadata preserve old replay; fresh exact comparisons use the new prompt.
+Recent history also observes the unchanged native 4 MiB limit.
+
+Updated October 29, 2026. Read AGENTS.md, README.md, docs/plan/README.md and the
+latest section of docs/verification.md. Baseline main:
+989c502f8742d2fd1c42035fb71f3bed5e3cb8f0, clean before this uncommitted continuation.
+Check current branch, HEAD and all staged/unstaged/untracked work before edits.
 
 ## Current checkpoint
 
-- P3 accepted. P4/P5 private implementation and a new isolated Windows review
-  package are built and checked. **Alex's P4/P5 acceptance remains open.**
-- Local package/evaluation work is finished. P1/P6/P7 remain incomplete: E4B CPU
-  failed frozen inability and median-latency gates; Qwen CPU missed median latency.
-  No model promoted; E4B stays default, Qwen stays a comparison candidate, both
-  multipliers remain provisional 1.0 and Light remains unqualified.
-- Alex selected the default/harder policy in docs/plan/P6.md, then selected
-  "Record these blockers; finish local work" for Linux desktop/Mac access, three
-  beginner testers and network-disabled testing. These are recorded gaps, not
-  passes or accepted release limitations. P6/P7 plans and the frozen protocol now
-  live under docs/plan/.
+- P3 accepted. P4/P5 private implementation awaits Alex's acceptance. The new
+  Windows inference candidate is packaged and checked; P6/P7 and release remain open.
+- Prompt p5-dev-8 and compact/3 use short action tuples, validated and normalized
+  to the existing simulator actions. Old recordings still replay; exact new
+  comparisons require the current prompt/decoding. Sampling and simulator rules
+  are unchanged. Records reject unnormalized wire actions.
+- E4B meets the selected measured Windows CPU/Vulkan gates on the fresh v2 suite.
+  CPU median/p95: **4.826 / 6.939 s**; clear **30/30**; relevant clarification and
+  interactive completion **10/10** each; supplied continuation **10/10**; inability
+  **10/10**. This is one desktop, not wider hardware or release qualification.
+- Qwen CPU median/p95: **3.963 / 5.252 s**, but lesson 2 **7/10** fails the required
+  8/10 floor. Vulkan lesson 2 is 8/10. Both backends asked no useful questions
+  on the new ambiguous cases. Qwen remains a comparison candidate. No promotion;
+  both multipliers remain provisional 1.0 and Light remains unqualified.
 
-## Exact review candidate and evidence
+## Exact private review candidate
 
-Use **Tiny Robot Review**, app identity com.geckoroad.tinyrobot.p5review:
+Use **Tiny Robot P5 Lab**, identity **com.geckoroad.tinyrobot.p5lab**:
 
-- Installer: output/p5-review/Tiny Robot Review_0.1.0_x64-setup.exe;
-  16,337,122 bytes; SHA-256
-  eaf7fbf8a78db67af2a6e5cf571d33d0aee2a28e138bee8bdb1b781e24adf305.
-- Installed app: output/p5-review/installed/tiny-robot.exe;
-  10,886,656 bytes; SHA-256
-  e73959a5b3543e08bcba743c556b22312ef2f650830c3c09a71d4b0ba2c4d54b.
-- It uses separate saves, models, registration and WebView storage. Existing local
-  weights were hash-verified and hard-linked; no model download. Its 11 saved
-  turns/two pairs are synthetic test history. Ordinary saves/installation stayed
-  intact and their hashes/registration were checked after uninstall/reinstall.
+- Installer: output/p5-improvement/candidate/Tiny Robot P5 Lab_0.1.0_x64-setup.exe;
+  16,342,479 bytes; SHA-256
+  36fa30ef7abc6d66ae79f890817c6018e9c34d49c4e91f98d8b7bea7ff805bb5.
+- Installed executable: output/p5-improvement/candidate/installed/tiny-robot.exe;
+  10,894,336 bytes; SHA-256
+  163626ed9e3409bae6ff92cb8836eba16cb1258d2e472cc8b1810145d2a85f5b.
+- Separate Lab saves and hard-linked, verified existing model files. The installer
+  skips WebView downloads and assumes installed WebView2. Its nine turns/four
+  pairs are synthetic test data. It does not approve normal/fresh-OS installation.
+- Frozen declaration: output/p5-improvement/frozen-v2.json; SHA-256
+  ec6094a2a4b9475009c8cd210dbbb85b40db27ae002b98accf72d3db845e3cc1.
+  It binds working-tree sources, config, cases/rubrics/worlds, repeats, settings
+  and artifacts. All 240 attempts/261 replies are retained in the CPU/Vulkan
+  reports; no v2 result was used for tuning. Older failed reports remain intact.
 
-Passed: 138 tests, build, scripted fixture, eight native tests and Windows
-packaging. Installed checks covered all lessons on Vulkan and CPU, comparisons,
-cancelled/stale switching, removal, model-free replay, restart, partial-progress
-recovery, Stop and uninstall/reinstall retention. Keyboard/text summaries,
-enabled-text contrast, logical reflow and actual scaled native rendering were
-inspected. Actual screen-reader, keyboard zoom and high-contrast qualification
-remain unverified. Full artifact and measurement details are in
-docs/verification.md under "P5 review package and P6 evaluation, October 26".
+Passed: 166 JS tests, TypeScript/plan links, browser build, fixture, 12 native
+tests, desktop build and isolated packaging. Installed checks covered all lessons,
+two new comparisons, actual E4B restoration, A/B replay, keyboard input, reflow,
+Stop and retained saves. Old compact/2 pairs replayed model-free. A transient
+startup save lock prevented later overwrites until restart; saved bytes matched.
+The download-caption check used a synthetic intercepted transfer with zero bytes.
+All test processes closed; the isolated Vulkan runtime and normal build output
+were restored. Detailed methods, failures and semantic limits are in verification.md.
 
-The independent frozen matrix ran 240 attempts / 276 replies, all parser-valid.
-All clear tasks passed; every model/configuration passed 10/10 per lesson.
-E4B Vulkan met measured behavior/latency gates. E4B CPU: inability 6/10 versus
-8/10 required; median 6.524 s versus <=5 s. Qwen met the selected harder behavior
-floor but retained stacking/ambiguity failures; CPU median 5.260 s also missed.
-Record all failures and workload limits. No holdout-based tuning occurred.
+## Next actions and boundaries
 
-Ignored output/p5-review/ and output/p6-evaluation/ contain exact manifests,
-screenshots, raw responses, semantic review and saves; a fresh clone does not
-include them. The normal installer was also built/fingerprinted but not installed
-over the ordinary app. The normal-identity loose executable was restored after
-testing; the test Vulkan runtime was restored and all test windows/servers closed.
+1. Alex reviews this exact candidate for P4/P5. Acceptance and publication require
+   explicit decisions; this work does not supply them.
+2. Address Qwen CPU's completion floor through a separate development effort.
+   Preserve the failed v2 result. If it informs tuning, retire it for that effort
+   and declare a fresh holdout before another qualification claim. Retain the
+   selected thresholds and actual model errors; never complete plans with hidden
+   simulator assistance. The current holdout is not a universal natural-language pass.
+3. Complete representative hardware/Light, intended-user observations, scoped
+   network-disabled gameplay/switching, accessibility, Linux/macOS and remaining
+   P6/P7 evidence. Prior access gaps remain open; no extra approval is inferred.
 
-## Next actions
-
-1. Alex reviews the exact isolated candidate for P4/P5; record acceptance only
-   when explicitly given. No public release follows from this continuation.
-2. Resolve CPU default-model qualification using development cases and an explicit
-   engineering/product decision. Preserve failed frozen results. If those cases
-   influence tuning, retire this holdout and declare a fresh independent suite;
-   do not rerun only attractive cases or silently relax the selected thresholds.
-3. Arrange Linux desktop/Mac access and three intended users; select a scoped,
-   authorized network-disabled test. Complete screen-reader/high-contrast/native
-   zoom, representative hardware and the remaining P6 matrix. Docker's WSL alone
-   is not a Linux desktop pass; this desktop is not Light/laptop evidence.
-4. P7 follows qualifying evidence: target-native packages, notices/help, data
-   retention, rights/license/channel decisions and exact final release approval.
-
-## Preserve
-
-- World-to-model state only through src/lessons/observation.ts; private goals/cards
-  stay outside requests. Prompt text changes require a PROMPT_VERSION bump.
-- Keep final-animation/save boundaries, stale tickets and operation-targeted
-  cancellation. Different-model selection resets live sessions, including cancelled
-  switches; same-model recovery keeps progress. Comparisons never update live scores.
-- Exact A/B comparisons need matched starting context/configuration. Supplied
-  questions do not prove the second model asked them. Old turns still replay.
-- Play/resume explicitly advances an already settled frame; preserve the replay
-  regression. The renderer will not settle an unchanged world twice.
-- No unrequested model downloads, OS network-control changes, hosted CI, public
-  release or remote Git writes. Commit only when explicitly requested; keep local
-  commits distinct from push/release authorization. Preserve ordinary saves and work.
+Keep world-to-model data solely through observation.ts; private goals/cards stay
+outside requests. Prompt changes require a version bump. Preserve stale tickets,
+operation-targeted cancellation, final-animation/save boundaries and model identity.
+Different-model selection resets live progress; same-model recovery keeps it.
+Comparisons never update live scores. Native commands stay narrow and offline;
+no unrequested downloads, network-control changes, hosted CI or public release.
+No commit or push unless Alex requests it. All continuation changes remain local.

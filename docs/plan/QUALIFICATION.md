@@ -69,3 +69,76 @@ tuning, retire this holdout and declare a fresh suite before another qualificati
 claim. Do not retry only failures, merge attractive repeats, omit unanswered
 attempts, calibrate multipliers from this small sample or promote a comparison
 candidate without review of the full results.
+
+## October 29 continuation
+
+The p5-dev-8 / compact/3 candidate uses the fresh suite in
+scripts/qualification-cases-v2.ts, with rotated/mirrored rooms, reversed cube
+ordering, new wording and the same category counts, repeat counts and gates.
+The original suite/reports remain historical evidence; they are not a new holdout
+after informing this tuning effort. No v2 result was used for subsequent tuning.
+
+The installed **Tiny Robot P5 Lab** candidate has identity
+com.geckoroad.tinyrobot.p5lab and uses a separate profile. Its installer skips
+WebView bootstrap downloads and assumes this machine's installed WebView2;
+this is a private test package, not fresh-OS or release qualification. Exact
+artifact hashes and outcomes are in root docs/verification.md.
+
+```sh
+node scripts/run-qualification.ts --port 9462 --suite v2 --review-dir output/p5-improvement/candidate --review-config output/p5-improvement/review.conf.json --declare output/p5-improvement/frozen-v2.json
+node scripts/run-qualification.ts --port 9462 --suite v2 --review-dir output/p5-improvement/candidate --review-config output/p5-improvement/review.conf.json --frozen output/p5-improvement/frozen-v2.json --backend vulkan --output output/p5-improvement/frozen-v2-vulkan.json
+```
+
+These paths identify retained evidence and cannot be overwritten. A fresh clone
+does not contain the ignored package, declaration or reports. Use new paths and
+declare the exact candidate before any new evaluation. `--suite` defaults to v1
+for the original procedure; `--review-dir` selects only the explicit isolated
+package, and `--review-config` binds its config in the source manifest. CPU testing
+uses the same declaration and the isolated missing-Vulkan fallback method above.
+
+## October 29 completion follow-up
+
+Alex selected further Qwen CPU completion work and remaining qualification checks.
+The v2 failure informed that work and was retired. The p5-dev-9 candidate then
+failed a fresh v3 holdout at the same Qwen CPU lesson-2 floor (7/10). v3 is also
+retired after informing the next development iteration. Their complete reports,
+declarations, exact packages and source snapshots remain under ignored output/;
+neither failure is replaced or promoted into a later pass.
+
+Prompt **p5-dev-10**, still **compact/3**, adds generic action-list examples with
+CUBE/DOCK placeholders. Model decisions, actual actions and failures remain
+visible; simulator, sampling, thresholds and provisional multipliers are unchanged.
+Development cases are scripts/qwen-dev-cases.ts, including explicitly retired
+v2/v3 clear cases. The fresh post-tuning suite is
+scripts/qualification-cases-v4.ts, with the same category/repeat mix and policy.
+Do not tune against v4 without retiring it and declaring a fresh holdout.
+
+The exact candidate is **Tiny Robot P5 Follow-up 2**,
+**com.geckoroad.tinyrobot.p5followup2**, with separate synthetic saves and existing
+verified model hard links. It assumes installed WebView2. Its immutable declaration
+is output/p5-followup-2026-10-29/frozen-v4.json, SHA-256
+**e2d8a5b050399c95f0c1e28a94b1f8d844163d26f6fb50468eb7ca05696abf6d**.
+The source manifest now includes native capabilities as well as production sources,
+cases/scorer/runner, configs, settings and exact artifacts. The installed native
+host, production builder/parser/reducer and complete sample counts remain required.
+
+The executed command shape is:
+
+```sh
+node scripts/run-qualification.ts --port 9466 --suite v4 --review-dir output/p5-followup-2026-10-29/candidate-v4 --review-config output/p5-followup-2026-10-29/review-v4.conf.json --frozen output/p5-followup-2026-10-29/frozen-v4.json --backend vulkan --output output/p5-followup-2026-10-29/frozen-v4-vulkan.json
+```
+
+That report path is retained evidence; do not overwrite it. CPU uses the same
+declaration, a separate report, actual isolated missing-Vulkan fallback and
+finally restoration. Wait for selected-model readiness before evaluation.
+Semantic review must include misleading option lists and unanswered confirmation
+questions, even when the first question was relevant. Fixed-transcript answers
+still do not count as spontaneous asking. All results are scoped to this desktop
+and these cases; wider qualification and human acceptance remain separate.
+
+Alex also selected app-scoped Windows firewall blocks (only the isolated app and
+its two sidecar paths), loopback retained, plus WebView offline emulation. Verify
+all three active rules before normal app launch; missing administrator access is
+a failure to establish offline conditions. A separate administrator controller
+avoids elevating the game and always removes its named rules, including on failure.
+Root verification.md records the exact tested scope, failed rehearsals and cleanup.

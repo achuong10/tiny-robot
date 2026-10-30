@@ -21,14 +21,17 @@ export const facingToward = (from: Cell, to: Cell): Facing =>
 export type Step =
   | Readonly<{ kind: "move"; from: Cell; to: Cell; facing: Facing }>
   | Readonly<{ kind: "pickup"; cubeId: string; from: Cell; facing: Facing }>
+  | Readonly<{ kind: "transfer"; cubeId: string; via: Cell; to: Cell; facing: Facing }>
   | Readonly<{ kind: "place"; cubeId: string; to: Cell; facing: Facing }>;
 
 // The fixed parts of a room the scene draws once: size, cube identities,
 // docks, walls and zones. Worlds with equal keys animate within one scene;
 // a different key (another lesson, or a replay of one) rebuilds the scene.
-export const layoutKey = (w: World): string => JSON.stringify([w.size, w.cubes.map(c => [c.id, c.label]),
-  w.docks.map(d => [d.id, d.label, d.cell.x, d.cell.y]), w.walls.map(c => [c.x, c.y]),
-  Object.keys(w.zones).sort().map(id => [id, (w.zones[id] ?? []).map(c => [c.x, c.y])])]);
+export const layoutKey = (w: World): string => JSON.stringify([w.size, w.cubes.map(c => [c.id, c.label, c.moveCost ?? 1]),
+  w.docks.map(d => [d.id, d.label, d.cell.x, d.cell.y, d.charge?.amount ?? null, d.accepts ?? null, d.transferTo ?? null]), w.walls.map(c => [c.x, c.y]),
+  Object.keys(w.zones).sort().map(id => [id, (w.zones[id] ?? []).map(c => [c.x, c.y])]),
+  (w.gates ?? []).map(g => [g.id, g.label, g.cell.x, g.cell.y, g.plateId, g.requires ?? null, g.latch ?? false]),
+  (w.lanes ?? []).map(l => [l.cell.x, l.cell.y, l.direction])]);
 
 const sameCubes =(a: World, b: World, except: string | null): boolean => a.cubes.length === b.cubes.length &&
   a.cubes.every((c, i) => { const d = b.cubes[i]; return d !== undefined && d.id === c.id &&
@@ -49,6 +52,10 @@ export function stepBetween(prev: World, next: World): Step | null {
   }
   if (prev.held !== null && next.held === null) {
     const to = next.cubes.find(c => c.id === prev.held)?.cell;
+    const receiver = next.docks.find(d => to && d.cell.x === to.x && d.cell.y === to.y);
+    const sender = prev.docks.find(d => d.transferTo === receiver?.id && Math.abs(d.cell.x - prev.robot.x) + Math.abs(d.cell.y - prev.robot.y) === 1);
+    if (to && sender && sameCubes(prev, next, prev.held))
+      return { kind: "transfer", cubeId: prev.held, via: sender.cell, to, facing: facingToward(prev.robot, sender.cell) };
     return to && sameCubes(prev, next, prev.held)
       ? { kind: "place", cubeId: prev.held, to, facing: facingToward(prev.robot, to) } : null;
   }
@@ -76,14 +83,16 @@ export function poseAt(prev: World, step: Step, t: number): Pose {
   }
   if (step.kind === "pickup")
     return { ...base, cubes: base.cubes.map(c => c.id === step.cubeId ? { id: c.id, floor: k >= 1 ? null : step.from, hand: k } : c) };
+  if (step.kind === "transfer") return { ...base, cubes: base.cubes.map(c => c.id === step.cubeId ?
+    k < 0.5 ? { id: c.id, floor: k <= 0 ? null : step.via, hand: 1 - 2 * k } : { id: c.id, floor: step.to, hand: 0 } : c) };
   return { ...base, cubes: base.cubes.map(c => c.id === step.cubeId ? { id: c.id, floor: k <= 0 ? null : step.to, hand: 1 - k } : c) };
 }
 
 // Durations in ms within the DESIGN.md ranges; reduced motion drops turns
 // and shortens transitions. Speed is a replay multiplier (1 or 2).
 export const MOTION = {
-  normal: { turn: 140, move: 240, pickup: 340, place: 340, success: 800 },
-  reduced: { turn: 0, move: 150, pickup: 180, place: 180, success: 0 },
+  normal: { turn: 140, move: 240, pickup: 340, place: 340, transfer: 480, success: 800 },
+  reduced: { turn: 0, move: 150, pickup: 180, place: 180, transfer: 240, success: 0 },
 } as const;
 
 export function timing(step: Step, facing: Facing, reduced: boolean, speed: number): Readonly<{ turn: number; action: number }> {

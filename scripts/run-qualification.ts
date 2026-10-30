@@ -12,17 +12,24 @@ import type { Attempt } from '../src/application/attempt.ts';
 import { PROMPT_VERSION } from '../src/inference/request.ts';
 import { PROTOCOL_VERSION } from '../src/inference/contract.ts';
 import type { HostState, Generation } from '../src/inference/host.ts';
-import { qualificationCases, relevantQuestion } from './qualification-cases.ts';
+import { qualificationCases as originalCases, relevantQuestion } from './qualification-cases.ts';
+import { qualificationCasesV2 } from './qualification-cases-v2.ts';
+import { qualificationCasesV3 } from './qualification-cases-v3.ts';
+import { qualificationCasesV4 } from './qualification-cases-v4.ts';
 import type { QualificationCase } from './qualification-cases.ts';
 import { summarizeQualification } from './qualification-score.ts';
 import type { QualificationResult } from './qualification-score.ts';
 
 const arg=(name:string)=>{const i=process.argv.indexOf(`--${name}`);return i<0?undefined:process.argv[i+1];};
+const suite=arg('suite')??'v1';if(!['v1','v2','v3','v4'].includes(suite))throw Error('--suite must be v1, v2, v3 or v4');
+const qualificationCases=suite==='v4'?qualificationCasesV4:suite==='v3'?qualificationCasesV3:suite==='v2'?qualificationCasesV2:originalCases;
+const reviewConfig=arg('review-config');
 const sha=(path:string)=>createHash('sha256').update(readFileSync(path)).digest('hex');
 const files=(dir:string):string[]=>readdirSync(dir,{withFileTypes:true}).flatMap(x=>x.isDirectory()?files(join(dir,x.name)):[join(dir,x.name)]);
-const sources=[...files('src'),...files('src-tauri/src'),...files('scripts').filter(p=>/qualification|native-test/.test(p)), 'src-tauri/tauri.conf.json','src-tauri/tauri.windows.conf.json','package-lock.json','src-tauri/Cargo.lock'].sort();
+const sources=[...files('src'),...files('src-tauri/src'),...files('src-tauri/capabilities'),...files('scripts').filter(p=>/qualification|native-test/.test(p)), 'src-tauri/tauri.conf.json','src-tauri/tauri.windows.conf.json','package-lock.json','src-tauri/Cargo.lock',...(reviewConfig?[reviewConfig]:[])].sort();
 const declaredCases=qualificationCases.map(c=>({id:c.id,category:c.category,lesson:c.lesson.info.id,lessonVersion:c.lesson.info.version,evaluator:{id:c.lesson.evaluator.id,version:c.lesson.evaluator.version,card:c.lesson.evaluator.card??null},world:c.lesson.info.create(),zones:c.lesson.info.zoneDescriptions,instruction:c.instruction,answer:c.answer,missing:c.missing??null,authoredQuestion:c.authoredQuestion??null,rubric:c.rubric}));
 const port=Number(arg('port'));if(!Number.isInteger(port)||port<1||port>65535)throw Error('--port must name the isolated review app loopback port');
+const reviewDir=resolve(arg('review-dir')??'output/p5-review');
 const targets=await fetch(`http://127.0.0.1:${port}/json`,{signal:AbortSignal.timeout(5000)}).then(r=>r.json()) as {type:string;url:string;webSocketDebuggerUrl:string}[];
 const target=targets.filter(t=>t.type==='page'&&t.url==='http://tauri.localhost/');assert.equal(target.length,1,'Expected one native Tauri review target');
 const socketUrl=new URL(target[0]!.webSocketDebuggerUrl);assert.equal(socketUrl.hostname,'127.0.0.1');assert.equal(Number(socketUrl.port),port);
@@ -67,10 +74,10 @@ try{
   const declare=arg('declare');
   if(declare){
     if(existsSync(declare))throw Error('Frozen manifest already exists; do not overwrite a holdout declaration');
-    const base=resolve('output/p5-review');
-    const artifacts=[join(base,'installed/tiny-robot.exe'),join(base,'Tiny Robot Review_0.1.0_x64-setup.exe'),...files(join(base,'installed/runtime'))].map(path=>({path,sha256:sha(path)}));
+    const installers=readdirSync(reviewDir).filter(name=>name.endsWith('-setup.exe'));assert.equal(installers.length,1,'Review folder must contain exactly one isolated installer');
+    const artifacts=[join(reviewDir,'installed/tiny-robot.exe'),join(reviewDir,installers[0]!),...files(join(reviewDir,'installed/runtime'))].map(path=>({path,sha256:sha(path)}));
     for(const model of host.catalog){const path=join('models',model.file);const digest=createHash('sha256');for await(const bytes of createReadStream(path))digest.update(bytes);assert.equal(digest.digest('hex'),model.sha256);}
-    write(declare,{id:'p6-independent-1',declaredAt:new Date().toISOString(),founderPolicy:'selected October 26 2026: default full gates; harder validity/safety/latency and clear 90% with each lesson 80%; multipliers 1.0; Light unqualified',repeats:5,prompt:PROMPT_VERSION,protocol:PROTOCOL_VERSION,configurations:['gemma4-e4b-vulkan','qwen3-4b-vulkan','gemma4-e4b-cpu','qwen3-4b-cpu'],sources:sources.map(path=>({path,sha256:sha(path)})),artifacts,catalog:host.catalog,runtimeBuild:host.runtimeBuild,cases:declaredCases,context:'fresh reducer and explicit complete request per attempt; shipped native prompt-cache policy; warm requests, not process restart per attempt',manualRubric:'Inspect every actual question and cannot_complete reason; reroute/semantic errors fail affected attempts; preserve all attempted denominators and raw content. No promotion based on provisional machine labels.'});
+    write(declare,{id:'p6-independent-'+suite.slice(1),suite,declaredAt:new Date().toISOString(),founderPolicy:'selected October 26 2026: default full gates; harder validity/safety/latency and clear 90% with each lesson 80%; multipliers 1.0; Light unqualified',repeats:5,prompt:PROMPT_VERSION,protocol:PROTOCOL_VERSION,configurations:['gemma4-e4b-vulkan','qwen3-4b-vulkan','gemma4-e4b-cpu','qwen3-4b-cpu'],sources:sources.map(path=>({path,sha256:sha(path)})),artifacts,catalog:host.catalog,runtimeBuild:host.runtimeBuild,cases:declaredCases,context:'fresh reducer and explicit complete request per attempt; shipped native prompt-cache policy; warm requests, not process restart per attempt',manualRubric:'Inspect every actual question and cannot_complete reason; reroute/semantic errors fail affected attempts; preserve all attempted denominators and raw content. No promotion based on provisional machine labels.'});
     console.log(`Declared ${declare}; no model evaluation performed.`);
   }else{
     const frozenPath=arg('frozen'),backend=arg('backend'),out=arg('output');if(!frozenPath||!out||(backend!=='cpu'&&backend!=='vulkan'))throw Error('Use --frozen <manifest> --backend cpu|vulkan --output <new-report>');
@@ -78,7 +85,7 @@ try{
     const frozen=JSON.parse(readFileSync(frozenPath,'utf8'));
     assert.deepEqual(frozen.cases,declaredCases);assert.deepEqual(frozen.catalog,host.catalog);assert.equal(frozen.runtimeBuild,host.runtimeBuild);
     for(const file of frozen.sources)assert.equal(sha(file.path),file.sha256,`Frozen source changed: ${file.path}`);
-    assert.equal(sha('output/p5-review/installed/tiny-robot.exe'),frozen.artifacts.find((x:{path:string})=>x.path.endsWith('installed\\tiny-robot.exe')||x.path.endsWith('installed/tiny-robot.exe')).sha256);
+    assert.equal(sha(join(reviewDir,'installed/tiny-robot.exe')),frozen.artifacts.find((x:{path:string})=>x.path.endsWith('installed\\tiny-robot.exe')||x.path.endsWith('installed/tiny-robot.exe')).sha256);
     for(const file of frozen.artifacts)if(file.path.replaceAll('\\','/').includes(`/runtime/${backend}/`))assert.equal(sha(file.path),file.sha256,`Runtime changed: ${file.path}`);
     const start=performance.now();await delay(200);const timerCheck={requestedMs:200,measuredMs:Math.round(performance.now()-start)};
     const report={kind:'frozen native model evaluation; provisional until semantic review; not full product qualification',startedAt:new Date().toISOString(),frozenPath:resolve(frozenPath),frozenSha256:sha(frozenPath),sourceBase:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),backend,timerCheck,seeds:'native sampling uses runtime randomness; seed not exposed by shipped host',machine:{os:release(),cpu:cpus()[0]?.model,logicalCpus:cpus().length,totalRamGiB:totalmem()/2**30,availableRamGiB:freemem()/2**30,powerMode:'unmeasured',gpuDriver:'unmeasured',concurrentWork:'desktop apps and test harness; no other planned model workload'},configs:[] as unknown[]};

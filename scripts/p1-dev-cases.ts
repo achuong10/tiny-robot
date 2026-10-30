@@ -11,9 +11,15 @@ export type DevCase = Readonly<{
   id: string; instruction: string; answer: string; expectation: string;
   // Starting lesson (lesson 1 when absent) and later turns in the same session.
   lesson?: Lesson; followUps?: readonly string[];
+  // Developer-only continuation policy: stop declared follow-ups once the
+  // private evaluator is met, rather than asking for redundant work.
+  stopWhenMet?: boolean;
   // Labeled evaluation input: an authored question fed through the reducer in
   // place of the first model reply. It tests use of an answer, not asking.
   authoredQuestion?: Readonly<{ question: string; optionIds: readonly string[] }>;
+  // Optional conservative answer routing. Irrelevant questions remain unanswered.
+  acceptQuestion?: (question: string, optionIds: readonly string[]) => boolean;
+  checkTurn?: (state: Attempt, turnIndex: number) => boolean;
   score: (final: Attempt, replies: readonly ReplyKind[]) => Score;
 }>;
 

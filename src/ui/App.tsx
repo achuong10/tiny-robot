@@ -5,7 +5,7 @@ import { sameCell } from "../domain/world.ts";
 import type { Cell, World } from "../domain/world.ts";
 import { host, isNative } from "../inference/host.ts";
 import type { CatalogModel, Generation, HostState, Progress as DownloadProgress, RuntimeInfo } from "../inference/host.ts";
-import { buildRequest, PROMPT_VERSION, RULES } from "../inference/request.ts";
+import { buildRequest, PROMPT_VERSION, rulesFor } from "../inference/request.ts";
 import type { Card, Lesson } from "../lessons/lesson.ts";
 import { observe } from "../lessons/observation.ts";
 import { LESSONS, lessonById, savedLesson } from "../lessons/registry.ts";
@@ -21,12 +21,18 @@ import type { ComparableTurn } from "../application/comparison.ts";
 import { addComparison, emptyComparisons, parseComparisons } from "../storage/comparisons.ts";
 import type { Comparison, Comparisons } from "../storage/comparisons.ts";
 import { parsePreferences, writeQueue } from "../storage/preferences.ts";
+import { equipmentNotes, equipmentRules } from "./equipment.ts";
 
-// Play screen: three lessons in one room, one installed model, real local
+// Play screen: one hundred lessons, one installed model, real local
 // inference. The simulator decides every move; the room animates committed
 // steps; each lesson's private evaluator scores the session.
 
-const TONES = { red: ["#f25a52", "#dc3b36", "#b52b29"], blue: ["#5592f2", "#3070de", "#2457b5"] } as const;
+const TONES = { red: ["#f25a52", "#dc3b36", "#b52b29"], blue: ["#5592f2", "#3070de", "#2457b5"], yellow: ["#e6b83d", "#b88b21", "#92701a"], green: ["#67b78b", "#348761", "#246949"] } as const;
+const cubeTone = (id: string) => id === "cube-d" ? "green" : id === "cube-c" ? "yellow" : id === "cube-b" ? "blue" : "red";
+const LEVEL_GROUPS = Array.from({ length: Math.ceil(LESSONS.length / 10) }, (_, i) => {
+  const levels = LESSONS.slice(i * 10, (i + 1) * 10);
+  return { levels, label: `${levels[0]!.info.number}–${levels.at(-1)!.info.number} · ${levels[0]!.info.puzzle?.chapter ?? ["Foundations", "Planning", "Workshop equipment"][i] ?? "Lessons"}` };
+});
 function CubeIcon({ tone, letter, size }: { tone: keyof typeof TONES; letter: string; size: number }) {
   const [top, left, right] = TONES[tone];
   return <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true">
@@ -87,6 +93,8 @@ function roomSummary(w: World, title: string, status: string): string {
   }
   for (const id of Object.keys(w.zones).sort())
     parts.push(`${capital(zoneName(id))} on floor cells ${(w.zones[id] ?? []).map(cellText).join(", ")}; the robot can drive across it.`);
+  if (w.walls.length) parts.push(`Divider walls block cells ${w.walls.map(cellText).join(", ")}.`);
+  parts.push(...equipmentNotes(w));
   parts.push(`Energy ${w.energy}.`, status);
   return parts.join(" ");
 }
@@ -99,6 +107,7 @@ type Setup = "checking" | "browser" | "choose" | "downloading" | "loading" | "wa
 
 export function App() {
   const [lessonId, setLessonId] = useState(LESSONS[0]?.info.id ?? "first-room");
+  const [revealedHints, setRevealedHints] = useState(0);
   const lesson = lessonById(lessonId);
   const [s, dispatch] = useReducer(reduce, null, () => createAttempt(lesson.info.create(), lesson.info.zoneDescriptions, null));
   const [hostState, setHostState] = useState<HostState | null>(null);
@@ -324,6 +333,7 @@ export function App() {
     dispatch({ type: "select", initial: next.info.create(), zoneDescriptions: next.info.zoneDescriptions });
     setLessonId(next.info.id); lessonSession.current = newId(); timings.current = [];
     setInstruction(""); setAnswer("");
+    setRevealedHints(0);
     setTimeout(() => (instructionBox.current ?? primary.current)?.focus(), 0);
   };
   const startReplay = (record: TurnRecord) => {
@@ -341,6 +351,10 @@ export function App() {
   const replayFinished = replay !== null && finishedReplay(replay, settled);
   // A replay shows its own record's lesson, goal, card and results.
   const replayLesson = replay ? savedLesson(replay.record.lessonId, replay.record.lessonVersion) : undefined;
+  const goalDeliveries = (replay ? replayLesson : lesson.info)?.goalDeliveries;
+  const goalCubes = (replay ? replayLesson : lesson.info)?.goalCubes;
+  const puzzle = (replay ? replayLesson : lesson.info)?.puzzle;
+  const lessonIndex = LESSONS.findIndex(l => l.info.id === lessonId);
   const view: Readonly<{ id: string; number: number | null; title: string; goal: string | null; card: Card | null; energy: number | null }> = replay
     ? { id: replay.record.lessonId, number: replayLesson?.number ?? null, title: replayLesson?.title ?? `Saved lesson “${replay.record.lessonId}”`,
       goal: replay.record.version !== 1 ? replay.record.goal : replayLesson?.goal ?? null,
@@ -410,11 +424,18 @@ export function App() {
     <header className="topbar">
       <span className="brand">Tiny Robot</span>
       <div className="lessons">
-        <div className="speed lesson-picker" role="group" aria-label="Lesson" aria-describedby="lesson-note">
-          {LESSONS.map(l => <button key={l.info.id} className="segment" aria-pressed={l.info.id === lessonId} disabled={pickerLocked}
-            aria-label={`Lesson ${l.info.number}: ${l.info.title}`} title={l.info.title} onClick={() => selectLesson(l)}>{l.info.number}</button>)}
+        <div className="level-navigation">
+        <button className="level-step" aria-label="Previous level" disabled={pickerLocked || lessonIndex <= 0} onClick={() => selectLesson(LESSONS[lessonIndex - 1]!)}>‹</button>
+        <label className="lesson-picker">Level
+          <select aria-label="Lesson" aria-describedby="lesson-note" value={lessonId} disabled={pickerLocked}
+            onChange={e => selectLesson(lessonById(e.target.value))}>
+            {LEVEL_GROUPS.map(group => <optgroup key={group.label} label={group.label}>{group.levels.map(l => <option key={l.info.id} value={l.info.id}>{String(l.info.number).padStart(2, "0")} · {l.info.title}</option>)}</optgroup>)}
+          </select>
+          <span className="lesson-count">of {LESSONS.length}</span>
+        </label>
+        <button className="level-step" aria-label="Next level" disabled={pickerLocked || lessonIndex >= LESSONS.length - 1} onClick={() => selectLesson(LESSONS[lessonIndex + 1]!)}>›</button>
         </div>
-        <span className="lesson-title"><span className="lesson">{replay ? "Replay · " : ""}{view.number === null ? "" : `0${view.number} / `}{view.title}</span>
+        <span className="lesson-title"><span className="lesson">{replay ? "Replay · " : ""}{view.number === null ? "" : `${String(view.number).padStart(2, "0")} / `}{view.title}</span>
           <span id="lesson-note" className="lesson-note">{pickerNote}</span></span>
       </div>
       <div className="model-toolbar"><span className="badge">{replay ? `Replay · ${replay.record.model.name}` : runtime && running ? `${running.name} · ${runtime.backend === "vulkan" ? "Graphics card" : "Processor"} · ×${running.multiplier.toFixed(1)}` : "No model loaded"}</span>
@@ -426,23 +447,38 @@ export function App() {
       onCancel={() => { if (downloadOperation.current) void host.cancelDownload(downloadOperation.current); if (loadOperation.current) void host.cancelLoad(loadOperation.current); }} onClose={() => setManage(false)} />}
     <main className="play">
       <section className="stage" aria-label="Room view">
+        {puzzle && <div className="room-hud" aria-label="Puzzle resources"><span>Energy <strong>{roomWorld.energy}</strong></span><span>Turn <strong>{replay ? replay.record.turn : s.turns}</strong></span><span>{roomWorld.size} × {roomWorld.size}</span></div>}
         <RoomView world={roomWorld} animate={replay !== null || s.phase === "executing" || s.phase === "finished" || s.phase === "stopped"}
           mood={mood} speed={1} reducedMotion={reduced} bubble={!replay && s.phase === "clarifying" ? s.question?.question ?? null : null}
           stopSignal={stopSignal} summary={summary} onSettled={onSettled} />
       </section>
-      <aside className="goal-card" aria-labelledby="goal-title">
+      <aside className={`goal-card${view.number !== null && view.number >= 7 ? " complex" : ""}${puzzle ? " puzzle" : ""}`} aria-labelledby="goal-title">
         <h2 id="goal-title">Goal</h2>
-        <div className="goal-visual" aria-hidden="true">
-          <CubeIcon tone="red" letter="A" size={64} /><span className="arrow">→</span>
+        {puzzle && <div className="puzzle-assistance"><p>{puzzle.chapter} · {puzzle.assistance}</p>
+          {!replay && puzzle.hints.length > 0 && <button className="secondary" disabled={revealedHints >= puzzle.hints.length} onClick={() => setRevealedHints(n => n + 1)}>{revealedHints >= puzzle.hints.length ? "All clues revealed" : `Reveal clue (${revealedHints + 1}/${puzzle.hints.length})`}</button>}
+          {!replay && revealedHints > 0 && <ol aria-label="Revealed clues">{puzzle.hints.slice(0, revealedHints).map(h => <li key={h}>{h}</li>)}</ol>}
+        </div>}
+        <div className={`goal-visual${goalDeliveries ? " deliveries" : ""}`} aria-hidden="true">
+          {goalCubes ? <span className="manifest-cubes">{goalCubes.map(id => <CubeIcon key={id} tone={cubeTone(id)} letter={id.slice(-1).toUpperCase()} size={44} />)}<span>Dispatch manifest</span></span>
+          : goalDeliveries ? goalDeliveries.map(t => <span className="delivery-goal" key={t.cubeId}>
+            <CubeIcon tone={cubeTone(t.cubeId)} letter={t.cubeId.slice(-1).toUpperCase()} size={44} />
+            <span className="arrow">→</span><DockIcon size={44} number={digits(roomWorld.docks.find(d => d.id === t.dockId)?.label ?? "")} />
+          </span>) : <><CubeIcon tone="red" letter="A" size={64} /><span className="arrow">→</span>
           {view.card ? <span className="task-card"><span>Task card</span><DockIcon size={48} number={digits(view.card.label)} /></span>
-            : <DockIcon size={60} number={roomWorld.docks.length > 1 ? undefined : digits(roomWorld.docks[0]?.label ?? "")} />}
+            : <DockIcon size={60} number={roomWorld.docks.length > 1 ? undefined : digits(roomWorld.docks[0]?.label ?? "")} />}</>}
         </div>
         <p className="goal-text">{view.goal === null ? "This build does not have this saved lesson's goal." : view.goal.replace(/ (\d)/g, " $1")}</p>
         {view.card && <p className="card-note">Your task card: <strong>{view.card.label}</strong>. It is never sent to the robot.</p>}
         {zoneIds.length > 0 && <div className="legend">
           <StripIcon size={30} />
-          <p><strong>{capital(zoneName(zoneIds[0] ?? ""))}</strong>: painted floor. The robot can drive across it; walls block, markings do not.</p>
+          <p><strong>{zoneIds.map(id => capital(zoneName(id))).join("; ")}</strong>: painted floor. The robot can drive across it; walls block, markings do not.</p>
         </div>}
+        {equipmentNotes(roomWorld).length > 0 && <details className="equipment" key={view.id} open={!puzzle}>
+          <summary>{puzzle ? "Equipment and rules" : "Equipment · P = plate · + = charger"}</summary>
+          {puzzle && <p>P: plate · L: memory gate · &: all plates · T: transfer · Letters: socket keys. Arrows restrict entry.</p>}
+          {puzzle && <ul>{equipmentRules(roomWorld).map(rule => <li key={rule}>{rule}</li>)}</ul>}
+          <ul>{equipmentNotes(roomWorld).map(note => <li key={note}>{note}</li>)}</ul>
+        </details>}
         <div className={!feedback ? "status" : met ? "status met" : s.outcome?.kind === "stopped" ? "status stopped" : "status unmet"}>
           <p role="status">{status}</p>
           {!replay && feedback?.problem && <p className="detail">{feedback.problem}</p>}
@@ -451,12 +487,12 @@ export function App() {
           {replayFinished && replay.record.score !== null && <p className="score">Saved score <strong>{replay.record.score}</strong></p>}
         </div>
         {route !== null && <p className={route === "missed" ? "route missed" : "route"}>
-          {replay ? route === "missed" ? "After this turn: marked strip entered; route constraint missed." : "After this turn: marked strip not entered."
-            : route === "missed" ? "Marked strip entered this session. Route constraint missed." : "Marked strip not entered this session."}
+          {replay ? route === "missed" ? "After this turn: a restricted zone was entered; route constraint missed." : "After this turn: route constraints kept."
+            : route === "missed" ? "A restricted zone was entered this session. Route constraint missed." : "Route constraints kept this session."}
         </p>}
         <dl className="facts">
           <div><dt>Turn</dt><dd>{replay ? replay.record.turn : s.turns}</dd></div>
-          <div><dt>Energy</dt><dd>{roomWorld.energy}{view.energy === null ? "" : ` / ${view.energy}`}</dd></div>
+          <div><dt>Energy</dt><dd>{roomWorld.energy}{view.energy === null || roomWorld.docks.some(d => d.charge) ? "" : ` / ${view.energy}`}</dd></div>
           <div><dt>Best</dt><dd>{best ? best.score : "–"}</dd></div>
         </dl>
         {activePrompt && <section className="prompt-history" aria-label="Your prompts">
@@ -498,7 +534,7 @@ export function App() {
           </div>
           {s.question.optionIds.length > 0 && <div className="chips" role="group" aria-label="Reply with an option">
             {s.question.optionIds.map(id => <button key={id} className="chip" onClick={() => sendAnswer(label(s.turnStart, id))}>
-              {id.startsWith("cube-") && <CubeIcon tone={id === "cube-a" ? "red" : "blue"} letter={id.slice(-1).toUpperCase()} size={28} />}
+              {id.startsWith("cube-") && <CubeIcon tone={cubeTone(id)} letter={id.slice(-1).toUpperCase()} size={28} />}
               {id.startsWith("dock-") && <DockIcon size={28} number={digits(label(s.turnStart, id))} />}
               {label(s.turnStart, id)}</button>)}
           </div>}
@@ -506,7 +542,7 @@ export function App() {
           <div className="prompt-row">
             <label className="field">
               <span className="label">{met ? "Last instruction" : "Your instruction"}</span>
-              <input type="text" ref={instructionBox} value={met ? s.instruction : instruction} maxLength={1000} placeholder={`For example: “${lesson.info.suggestion}”`}
+              <input type="text" ref={instructionBox} value={met ? s.instruction : instruction} maxLength={1000} placeholder={puzzle ? "Write your instruction." : `For example: “${lesson.info.suggestion}”`}
                 enterKeyHint="send" disabled={busy || met} onChange={e => setInstruction(e.target.value)}
                 onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); if (!e.repeat) run(); } }} />
             </label>
@@ -539,7 +575,7 @@ export function App() {
         <p>{replay ? "Saved turn: " : ""}Fixed rules (prompt {detailPrompt}), the room below and your words. {view.card ? "The goal and task card are never sent." : "The goal card is never sent."}</p>
         {requestAvailable ? <>
           <details><summary>Room state</summary><pre>{request.ok ? request.request.messages[1]?.content : request.error}</pre></details>
-          <details><summary>Rules</summary><pre>{RULES}</pre></details>
+          <details><summary>Rules</summary><pre>{rulesFor(observe(detailWorld, detailZones ?? {}))}</pre></details>
         </> : <p>{detailZones === undefined ? "This saved turn is from a lesson version this build does not have. Its original request cannot be reconstructed."
           : "This saved turn used a different prompt or protocol. Its original request cannot be reconstructed by this build."}</p>}
       </div>

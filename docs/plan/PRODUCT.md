@@ -13,8 +13,8 @@ Initial audience: curious adults and older learners able to type short English i
 | Area | Minimum complete behavior | How to keep it small |
 | --- | --- | --- |
 | Installation | Cross-platform desktop app for Windows, Linux and macOS; choose, download, verify and load a compatible model, with recovery | Shared core and platform-specific packages; Windows primary testing; download weights separately |
-| World | One attractive isometric room, one robot, labeled cubes, docks and reusable route markers | One grid, fixed camera, small asset set, authored layouts |
-| Lessons | Specificity, constraints and clarification | Three configurations of the same room; no level editor |
+| World | One attractive isometric room, one robot, labeled cubes, docks and reusable route markers | Bounded 6–8-cell square boards, fixed camera, original vector art, authored layouts |
+| Lessons | Specificity, constraints, clarification, context, coordinated deliveries, combined requirements | One hundred authored configurations of the same room; no level editor |
 | Instruction | Short text, optional prediction, Run, Stop, clarification reply | One active request; bounded conversation per attempt |
 | Feedback | Objective status, concise factual explanation, proposed versus executed actions | Authored feedback from game events; optional details drawer |
 | Turns | Each Run is one turn from the room's current state; partial progress stays; Reset restores the starting room and starts a new count | Immutable starting snapshot plus the ordered turns of the session; no undo tree |
@@ -22,7 +22,7 @@ Initial audience: curious adults and older learners able to type short English i
 | Prompt comparison | Changed wording, matched configuration, paired outcomes and replay | Two cards and one shared replay viewport |
 | Model comparison | Select another installed model and rerun from identical input context | Sequential runs; only one loaded model |
 | Progress | Remember completed lessons, settings and recent attempts locally | Versioned JSON files; no accounts or database server |
-| Finish | Completion screen, lesson revisit, clear limitations and model management | Three lessons available without grind or rewards economy |
+| Finish | Completion screen, lesson revisit, clear limitations and model management | One hundred levels available without grind or rewards economy |
 
 A tiny catalog should contain qualified Light and Balanced choices. An optional Larger choice is included only if it passes qualification; it is never necessary to complete a lesson. At least two qualified models are needed to deliver the intended switching/comparison experience. If only one passes, label the build a prototype and revisit the plan instead of calling v1 complete.
 
@@ -63,8 +63,32 @@ The model badge stays visible in play and replay. Comparing model responses is n
 
 Additional rooms, procedural levels, physics, free camera, building mechanics, voice input/output, model training, fine-tuning, multiplayer, avatars/skins, online leaderboards or score sharing, accounts, cloud saves, cloud inference, telemetry, in-app purchases, a model marketplace, user-supplied model URLs, multi-agent orchestration and a reusable creation-engine platform.
 
-Provide context, define success and recognize limits remain later standalone lessons. Brief reminders about context and limitations belong throughout v1 without turning into three extra lesson implementations.
+October 29 expansion: levels 4–6 teach context, coordinating two deliveries, and combining delivery/route/energy requirements. Further standalone lessons on defining success and recognizing limits remain future scope. This adds no new actions, grid size, procedural generation or level editor. Earlier three-lesson qualification and offline checks do not establish coverage for levels 4–6.
+
+Alex subsequently requested fourteen more levels (7–20), superseding the six-lesson
+limit. They add multiple restrictions, explicit energy reserves, blocked destinations,
+three-cube assignments and manifests, temporary parking, divider walls, held-state
+continuations and multi-turn rotations. No new simulator actions or save version are
+needed. Authored solutions prove feasibility; model and learner difficulty remain
+empirical, not a claim of a validated learning curve.
+
+The next requested expansion adds levels 21–30 and three physical mechanics:
+plate-controlled gates, finite chargers activated by placement, and heavy cubes
+whose carrying steps cost two energy. No new model action or native command is
+introduced. The selected scope is thirty levels; gates and charge counts are
+visible room state, while player assignments/reserves stay private. Existing
+turns and comparison recordings remain replayable. New exact reruns use the new
+prompt version and need a fresh turn.
+
+The seventy-level puzzle expansion brings the selected scope to one hundred.
+It adds keyed sockets, permanent memory gates, multi-plate conjunctions, atomic
+cube transfers and directional floor entry. Later puzzles combine them with
+heavy loads, finite charging, route constraints, operator reassignment and
+four-cube staging. The automatic UI provides no solution sequence. Clues are
+optional and decrease monotonically to zero for levels 76–100; goals, rulebook
+and physical state remain clear. Boards are bounded at 6×6 through 8×8. There
+is no runtime generation, automatic solver, unlock grind or new model action.
 
 ## Completion criteria
 
-The first product is complete only when a new user on supported hardware can install it, finish all three lessons, revise and compare attempts, install/switch between qualified models, quit/reopen with progress intact, and play offline after setup. Exercise two-model comparison on the supported Balanced configuration. A Light-only machine may support one catalog model; retain all three lessons and prompt comparison, and clearly state that model comparison requires a second compatible installed model. It must meet [visual acceptance](DESIGN.md) and [verification gates](VERIFICATION.md). A video, source build or mockup alone is useful evidence but does not satisfy this installed-product definition.
+The first product is complete only when a new user on supported hardware can install it, finish all one hundred levels, revise and compare attempts, install/switch between qualified models, quit/reopen with progress intact, and play offline after setup. Exercise two-model comparison on the supported Balanced configuration. A Light-only machine may support one catalog model; retain all one hundred levels and prompt comparison, and clearly state that model comparison requires a second compatible installed model. It must meet [visual acceptance](DESIGN.md) and [verification gates](VERIFICATION.md). A video, source build or mockup alone is useful evidence but does not satisfy this installed-product definition.

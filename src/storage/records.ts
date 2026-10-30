@@ -1,8 +1,8 @@
 import type { Attempt, Outcome } from "../application/attempt.ts";
 import { turnFacts } from "../application/facts.ts";
 import type { SessionFacts } from "../application/facts.ts";
-import { runPlan } from "../domain/world.ts";
-import type { Cell, Frame, World } from "../domain/world.ts";
+import { gateOpen, gatePowered, runPlan } from "../domain/world.ts";
+import type { Cell, Frame, Gate, Lane, World } from "../domain/world.ts";
 import { LIMITS, parseReply, PROTOCOL_VERSION } from "../inference/contract.ts";
 import type { Reply } from "../inference/contract.ts";
 import { PROMPT_VERSION } from "../inference/request.ts";
@@ -65,17 +65,40 @@ const unique = (values: readonly string[]): boolean => new Set(values).size === 
 // Validate persisted JSON before it reaches rendering or simulation. Version 1
 // stores a 6 x 6 room; IDs and occupancy must describe a coherent snapshot.
 function world(v: unknown): v is World {
-  if (!object(v) || v.size !== 6 || !cell(v.robot, v.size) || !integer(v.energy) || !nullableText(v.held) ||
+  if (!object(v) || !integer(v.size) || v.size < 6 || v.size > 8 || !cell(v.robot, v.size) || !integer(v.energy) || !nullableText(v.held) ||
       !Array.isArray(v.cubes) || !Array.isArray(v.docks) || !Array.isArray(v.walls) || !object(v.zones)) return false;
-  const cubes = v.cubes, docks = v.docks, walls = v.walls;
-  if (!cubes.every((c): c is World["cubes"][number] => object(c) && nonempty(c.id) && nonempty(c.label) && (c.cell === null || cell(c.cell, 6))) ||
-      !docks.every((d): d is World["docks"][number] => object(d) && nonempty(d.id) && nonempty(d.label) && cell(d.cell, 6)) ||
-      !walls.every((c): c is Cell => cell(c, 6)) ||
-      !Object.entries(v.zones).every(([id, cells]) => nonempty(id) && Array.isArray(cells) && cells.every(c => cell(c, 6)))) return false;
-  const ids = [...cubes.map(c => c.id), ...docks.map(d => d.id), ...Object.keys(v.zones)];
+  const cubes = v.cubes, docks = v.docks, walls = v.walls, size = v.size;
+  if (!cubes.every((c): c is World["cubes"][number] => object(c) && nonempty(c.id) && nonempty(c.label) && (c.cell === null || cell(c.cell, size)) &&
+        (!Object.hasOwn(c, "moveCost") || c.moveCost === 2)) ||
+      !docks.every((d): d is World["docks"][number] => object(d) && nonempty(d.id) && nonempty(d.label) && cell(d.cell, size) &&
+        (!Object.hasOwn(d, "charge") || object(d.charge) && Object.keys(d.charge).length === 2 &&
+          integer(d.charge.amount) && d.charge.amount > 0 && d.charge.amount <= 100 && integer(d.charge.uses) && d.charge.uses <= 4)) ||
+      !walls.every((c): c is Cell => cell(c, size)) ||
+      !Object.entries(v.zones).every(([id, cells]) => nonempty(id) && Array.isArray(cells) && cells.every(c => cell(c, size)))) return false;
+  const list = (value: unknown, allowed: readonly string[]) => Array.isArray(value) && value.length > 0 &&
+    value.every(id => typeof id === "string" && allowed.includes(id)) && unique(value as string[]);
+  if (!docks.every(d => (!Object.hasOwn(d, "accepts") || list(d.accepts, cubes.map(c => c.id))) &&
+    (!Object.hasOwn(d, "transferTo") || nonempty(d.transferTo) && d.transferTo !== d.id && !d.charge &&
+      docks.some(to => to.id === d.transferTo && !Object.hasOwn(to, "transferTo"))))) return false;
+  if (Object.hasOwn(v, "gates") && (!Array.isArray(v.gates) || v.gates.length > size * size || !v.gates.every((g): g is Gate =>
+    object(g) && Object.keys(g).every(k => ["id", "label", "cell", "plateId", "requires", "latch", "latched"].includes(k)) &&
+    nonempty(g.id) && nonempty(g.label) && cell(g.cell, size) && nonempty(g.plateId) && docks.some(d => d.id === g.plateId) &&
+    (!Object.hasOwn(g, "requires") || list(g.requires, docks.filter(d => d.id !== g.plateId).map(d => d.id))) &&
+    (Object.hasOwn(g, "latch") ? g.latch === true && typeof g.latched === "boolean" : !Object.hasOwn(g, "latched"))))) return false;
+  if (Object.hasOwn(v, "lanes") && (!Array.isArray(v.lanes) || v.lanes.length > size * size || !v.lanes.every((l): l is Lane =>
+    object(l) && Object.keys(l).length === 2 && cell(l.cell, size) && ["north", "west", "east", "south"].includes(l.direction as string)) ||
+    !unique(v.lanes.map(l => cellKey((l as Lane).cell))))) return false;
+  const gates = (v.gates ?? []) as readonly Gate[];
+  const ids = [...cubes.map(c => c.id), ...docks.map(d => d.id), ...Object.keys(v.zones), ...gates.map(g => g.id)];
   const occupied = [...walls.map(cellKey), ...cubes.flatMap(c => c.cell ? [cellKey(c.cell)] : [])];
   const carried = cubes.filter(c => c.cell === null);
-  return unique(ids) && unique(occupied) && !occupied.includes(cellKey(v.robot)) &&
+  const snapshot = v as unknown as World;
+  return unique(ids) && unique(occupied) && unique(docks.map(d => cellKey(d.cell))) &&
+    docks.every(d => !walls.some(p => cellKey(p) === cellKey(d.cell))) && unique(gates.map(g => cellKey(g.cell))) &&
+    gates.every(g => !occupied.includes(cellKey(g.cell)) && !docks.some(d => cellKey(d.cell) === cellKey(g.cell)) &&
+      (!g.latch || !gatePowered(snapshot, g) || g.latched) &&
+      (gateOpen(snapshot, g) || cellKey(g.cell) !== cellKey(v.robot as Cell))) &&
+    (snapshot.lanes ?? []).every(l => !walls.some(p => cellKey(p) === cellKey(l.cell))) && !occupied.includes(cellKey(v.robot)) &&
     (v.held === null ? carried.length === 0 : carried.length === 1 && carried[0]?.id === v.held);
 }
 
@@ -101,8 +124,12 @@ function base(v: unknown): v is TurnBase & Record<string, unknown> {
   if (!object(m) || ![m.id, m.name, m.sha256, m.backend, m.runtimeBuild].every(nonempty) || !number(m.multiplier) || m.multiplier === 0) return false;
   if (!Array.isArray(v.transcript) || v.transcript.length > LIMITS.rounds || !v.transcript.every(x =>
     object(x) && text(x.question) && text(x.answer) && Array.isArray(x.optionIds) && x.optionIds.every(text))) return false;
-  if (!Array.isArray(v.frames) || v.frames.length > LIMITS.actions * 36 || !v.frames.every(f => object(f) && text(f.description) && world(f.world))) return false;
+  if (!Array.isArray(v.frames) || v.frames.length > LIMITS.actions * v.startWorld.size ** 2 || !v.frames.every(f => object(f) && text(f.description) && world(f.world))) return false;
   if (!Array.isArray(v.timings) || !v.timings.every(t => object(t) && number(t.ms) && nullableNumber(t.firstTokenMs) && nullableNumber(t.completionTokens))) return false;
+  // Network tuples are normalized by parseReply before saving. A saved record
+  // must still contain canonical Action objects; a parseable wire reply alone
+  // does not prove that the original persisted value has that runtime shape.
+  if (object(v.reply) && v.reply.kind === "plan" && Array.isArray(v.reply.actions) && v.reply.actions.some(Array.isArray)) return false;
   return v.reply === null || parseReply(JSON.stringify(v.reply), observe(v.startWorld, {})).ok;
 }
 
@@ -211,7 +238,16 @@ export function evidenceTurn(s: Attempt & Readonly<{ outcome: Outcome }>, lesson
   };
 }
 
-export const addTurn = (s: Sessions, t: TurnRecord): Sessions => ({ version: 2, turns: [t, ...s.turns].slice(0, KEEP_TURNS) });
+export const addTurn = (s: Sessions, t: TurnRecord): Sessions => {
+  const turns: TurnRecord[] = [], encoder = new TextEncoder();
+  let bytes = encoder.encode(JSON.stringify({ version: 2, turns: [] })).length;
+  for (const turn of [t, ...s.turns].slice(0, KEEP_TURNS)) {
+    const more = encoder.encode(JSON.stringify(turn)).length + (turns.length ? 1 : 0);
+    if (turns.length && bytes + more > 4 * 1024 * 1024) break;
+    turns.push(turn); bytes += more;
+  }
+  return { version: 2, turns };
+};
 
 export function recordBest(p: Progress, key: string, score: number, turns: number, at: string): Progress {
   const old = p.best[key];

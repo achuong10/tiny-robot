@@ -28,6 +28,12 @@ const record = (value: unknown, where: string, keys: readonly string[]): Record<
   return value as Record<string, unknown>;
 };
 
+// A lone UTF-16 surrogate is legal in a JS string but not in the native
+// store's JSON, so a turn holding one could never be saved. Player text is
+// repaired on entry; model text containing one is rejected.
+const LONE_SURROGATE = /\p{Cs}/u;
+export const wellFormed = (s: string): string => s.replace(/\p{Cs}/gu, "\u{FFFD}");
+
 // Plain text only: rendered as text, never markup. Newlines allowed, other
 // control characters rejected.
 const text = (value: unknown, where: string): string => {
@@ -36,6 +42,7 @@ const text = (value: unknown, where: string): string => {
   if (trimmed.length === 0) fail(`${where} is empty.`);
   if ([...trimmed].length > LIMITS.text) fail(`${where} exceeds ${LIMITS.text} characters.`);
   if (/[\u0000-\u0009\u000B-\u001F\u007F]/.test(trimmed)) fail(`${where} contains control characters.`);
+  if (LONE_SURROGATE.test(trimmed)) fail(`${where} contains an incomplete character.`);
   return trimmed;
 };
 
@@ -153,7 +160,9 @@ export function replySchema(observation: Observation): object {
 // compact/2 (October 27) admits only replies parseReply accepts: no escapes
 // for control characters other than \n, a first character that is neither
 // whitespace nor a newline, and ID lists without repeats (in room order).
-// compact/1 allowed those three and stays valid on saved turns.
+// compact/1 allowed those three and stays valid on saved turns. One known
+// gap remains: a lone surrogate escape (\uD800-\uDFFF) is admitted by the
+// grammar and rejected by parseReply as an unusable reply.
 // compact/3 reduces generated tokens with exact-length action tuples. The
 // canonical Reply, action semantics, simulator and saved action shape are unchanged.
 export const DECODING = "compact/3";

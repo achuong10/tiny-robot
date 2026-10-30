@@ -132,6 +132,18 @@ describe("attempt lifecycle", () => {
     expect(objectiveComplete(s.world)).toBe(true);
     expect(s.transcript).toHaveLength(1);
   });
+  it("repairs lone surrogates in player text so the turn stays saveable and complete pairs are kept", () => {
+    let s = apply(fresh(), { type: "run", instruction: " Bring \ud83e the cube 🤖 ", requestId: "r1" });
+    expect(s.instruction).toBe("Bring \u{FFFD} the cube 🤖");
+    s = reduce(s, { type: "reply", ticket: ticket(s), raw: ask });
+    s = reduce(s, { type: "answer", text: "Red \udd16 A", requestId: "r2" });
+    expect(s.transcript[0]?.answer).toBe("Red \u{FFFD} A");
+    const content = pendingRequest(s)?.request.messages.map(m => m.content).join("") ?? "";
+    expect(content).not.toMatch(/\p{Cs}/u);
+    expect(content).toContain("Bring \u{FFFD} the cube 🤖");
+    expect(JSON.parse(JSON.stringify(s.transcript))).toEqual(s.transcript);
+    expect(JSON.stringify({ instruction: s.instruction, transcript: s.transcript })).not.toMatch(/\\ud[89a-f]/i);
+  });
   it("stops at the clarification limit instead of looping", () => {
     let s = apply(fresh(), { type: "run", instruction: "Bring the cube to the dock.", requestId: "r0" });
     for (let round = 1; round <= 3; round++) {

@@ -2,7 +2,7 @@ import { runPlan } from "../domain/world.ts";
 import type { Frame, World } from "../domain/world.ts";
 import { afterPlan, afterQuestion, afterStep, noFacts } from "./facts.ts";
 import type { SessionFacts } from "./facts.ts";
-import { LIMITS, parseReply } from "../inference/contract.ts";
+import { LIMITS, parseReply, wellFormed } from "../inference/contract.ts";
 import type { Reply } from "../inference/contract.ts";
 import { buildRequest } from "../inference/request.ts";
 import type { Exchange, ModelRequest } from "../inference/request.ts";
@@ -77,11 +77,12 @@ export function reduce(s: Attempt, e: AttemptEvent): Attempt {
     case "run": {
       if (s.phase === "generating" || s.phase === "clarifying" || s.phase === "executing") return s;
       if (s.modelSessionId === null) return { ...s, notice: "No model is ready." };
-      const notice = validInput(s, s.world, e.instruction, []);
+      const instruction = wellFormed(e.instruction).trim();
+      const notice = validInput(s, s.world, instruction, []);
       if (notice !== null) return { ...s, notice };
       // A new turn continues from the current world, partial progress included.
       const attemptId = s.attemptId + 1, revision = s.revision + 1;
-      return { ...s, phase: "generating", turnStart: s.world, turns: s.turns + 1, attemptId, revision, instruction: e.instruction.trim(),
+      return { ...s, phase: "generating", turnStart: s.world, turns: s.turns + 1, attemptId, revision, instruction,
         transcript: [], question: null, plan: null, cursor: 0, outcome: null, notice: null, turnFacts: s.facts, unanswered: null,
         pending: { requestId: e.requestId, attemptId, modelSessionId: s.modelSessionId, revision } };
     }
@@ -108,7 +109,7 @@ export function reduce(s: Attempt, e: AttemptEvent): Attempt {
         ? { ...s, phase: "stopped", pending: null, outcome: { kind: "stopped", by: "timeout" } } : s;
     case "answer": {
       if (s.phase !== "clarifying" || s.question === null || s.modelSessionId === null) return s;
-      const transcript = [...s.transcript, { question: s.question.question, optionIds: s.question.optionIds, answer: e.text.trim() }];
+      const transcript = [...s.transcript, { question: s.question.question, optionIds: s.question.optionIds, answer: wellFormed(e.text).trim() }];
       const notice = validInput(s, s.turnStart, s.instruction, transcript);
       if (notice !== null) return { ...s, notice };
       return { ...s, phase: "generating", transcript, question: null, notice: null,

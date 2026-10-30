@@ -34,6 +34,8 @@ describe("reply parser", () => {
     expect(parse({ kind: "clarify", question: "Which cube?", optionIds: ["cube-a", "cube-b"] }).ok).toBe(true);
     expect(parse({ kind: "clarify", question: "Which cube?", optionIds: [] }).ok).toBe(true);
     expect(parse({ kind: "cannot_complete", reason: "The robot cannot stack cubes." }).ok).toBe(true);
+    // A complete surrogate pair is one character, escaped or not.
+    expect(parse('{"kind":"cannot_complete","reason":"No \\ud83e\\udd16 here."}')).toEqual({ ok: true, reply: { kind: "cannot_complete", reason: "No 🤖 here." } });
   });
   it.each([
     ["truncated JSON", JSON.stringify(plan).slice(0, 60), "complete JSON"],
@@ -62,6 +64,10 @@ describe("reply parser", () => {
     ["text too long", { kind: "cannot_complete", reason: "x".repeat(LIMITS.text + 1) }, "exceeds"],
     ["empty text", { kind: "cannot_complete", reason: "   " }, "empty"],
     ["control characters", { kind: "cannot_complete", reason: "a\u0007b" }, "control characters"],
+    // The native store's JSON parser rejects these, so the turn could never be saved.
+    ["lone high surrogate", '{"kind":"cannot_complete","reason":"a\\ud83e b"}', "incomplete character"],
+    ["lone low surrogate", '{"kind":"plan","interpretation":"\\udd16","actions":[["pick_up","cube-a"]]}', "incomplete character"],
+    ["lone surrogate in a question", '{"kind":"clarify","question":"Which \\ud83e?","optionIds":[]}', "incomplete character"],
     ["too many options", { kind: "clarify", question: "Which?", optionIds: ["cube-a", "cube-b", "dock-1", "cube-a", "cube-b"] }, "more than 4"],
     ["repeated option", { kind: "clarify", question: "Which?", optionIds: ["cube-a", "cube-a"] }, "repeats"],
     ["oversized", { kind: "cannot_complete", reason: "ok", pad: "x".repeat(LIMITS.replyBytes) }, "oversized"],

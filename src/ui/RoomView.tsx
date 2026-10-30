@@ -63,9 +63,12 @@ export function RoomView(props: Props) {
 
   useEffect(() => {
     const s = scene.current, world = props.world;
-    if (!s) { props.onSettled(world); return; }
+    // Loading is not a displayed frame. Re-run after initialization even if
+    // the world stayed unchanged, so replay starts at its actual first step.
+    if (failed) { props.onSettled(world); return; } // the text fallback is visible
+    if (!ready || !s) return;
     s.present(world, props.animate, () => { if (scene.current === s) latest.current.onSettled(world); });
-  }, [props.world]);
+  }, [props.world, ready, failed]);
 
   useEffect(() => { scene.current?.setMood(props.mood); }, [props.mood]);
   useEffect(() => { scene.current?.setOptions(props.reducedMotion, props.speed); }, [props.reducedMotion, props.speed]);
@@ -73,7 +76,8 @@ export function RoomView(props: Props) {
   useEffect(placeBubble, [props.bubble]);
 
   if (failed) return <div className="room-view room-failed" role="alert">
-    <p>The room view could not start. The room state is listed below.</p>
+    <p>The room view could not start.</p>
+    <p>{props.summary}</p>
     <button className="secondary" onClick={() => { setFailed(false); setAttempt(n => n + 1); }}>Try again</button>
   </div>;
   return <div className="room-view" ref={host} role="img" aria-label={props.summary}>

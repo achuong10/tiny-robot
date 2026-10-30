@@ -1,6 +1,7 @@
 mod catalog;
 mod download;
 mod job;
+mod licenses;
 mod operations;
 mod runtime;
 mod store;
@@ -194,6 +195,11 @@ fn cancel_generation(host: State<'_, Host>, request_id: String) {
 }
 
 #[tauri::command]
+async fn open_model_license(id: String) -> Result<(), String> {
+    licenses::open(&id).await
+}
+
+#[tauri::command]
 fn read_store(host: State<'_, Host>, name: String) -> Result<store::StoreRead, String> {
     let mut protected = host.store.lock().unwrap();
     store::read(&host.data.join("save"), &name, &mut protected)
@@ -234,7 +240,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             host_state, download_model, cancel_download, cancel_load, remove_model, load_model, unload_model,
-            generate, cancel_generation, read_store, write_store
+            generate, cancel_generation, open_model_license, read_store, write_store
         ])
         .build(tauri::generate_context!())
         .expect("failed to start Tiny Robot");

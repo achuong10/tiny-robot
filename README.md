@@ -23,7 +23,8 @@ A developer-only command-line smoke run (below) drives the same contract against
 
 The Models panel offers E4B and the pinned Qwen3 4B comparison candidate. Downloads
 are explicit; switching models starts a fresh lesson while same-model recovery
-keeps progress. Removal keeps saves. New turns record generation settings: choose
+keeps progress. License links open the model's catalog page in your default browser.
+Removal keeps saves. New turns record generation settings: choose
 Compare to revise wording or run another installed model from that turn's starting
 room and supplied context. Comparison has separate progress, never updates best
 scores, and saves up to five complete A/B pairs independently of recent history.

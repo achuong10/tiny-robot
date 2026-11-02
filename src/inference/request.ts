@@ -2,12 +2,7 @@ import type { Observation } from "../lessons/observation.ts";
 import { compactGrammar, LIMITS, PROTOCOL_VERSION, replySchema } from "./contract.ts";
 import type { Reply } from "./contract.ts";
 
-// p1-dev-1: initial rules. p1-dev-2 (declared after the p1-dev-1 smoke run):
-// states the four-action carry sequence and asks instead of guessing when a
-// reference matches more than one cube or dock. p1-dev-3 (compact single-line
-// JSON, interpretation of at most 12 words) was tested on Gemma 4 and
-// rejected: it halved CPU latency but left plans after a clarification
-// incomplete. See docs/verification.md.
+// Stored with turns so replay/comparison can identify the request contract.
 export const PROMPT_VERSION = "p6-puzzles-1";
 
 // Generic behavior rules shared by every lesson. No lesson goal or answer.

@@ -2,6 +2,8 @@
 
 A local AI puzzle game about giving clear instructions, checking the result, and trying again.
 
+An independent project showcased by Gecko Road.
+
 Tell a robot which cubes to deliver, explain the constraints, and watch a local language model propose its next actions. The game validates the proposal, simulates each step, and scores the actual outcome. Revise your wording or compare models from the same starting room.
 
 ![Tiny Robot's isometric workshop and level 100 goal card](docs/images/workshop.jpg)
@@ -49,7 +51,7 @@ For native play, see the [desktop setup and development guide](docs/development.
 
 ## Evidence and limitations
 
-The current automated suite has **513 tests across 16 files**, covering simulation, model input/output boundaries, attempt lifecycle, saves, comparison, renderer transitions, and React effects. TypeScript, documentation links, deterministic fixtures, and the production browser build pass.
+The automated suite covers simulation, model input/output boundaries, attempt lifecycle, saves, comparison, renderer transitions, and React effects. TypeScript, documentation links, deterministic fixtures, and the production browser build pass.
 
 In the recorded Windows Vulkan puzzle experiment, each model completed **70/70 explicitly staged puzzle cases** and **2/2 regression cases**. Each scored **0/14 on separate goal-only challenges**. This demonstrates execution of detailed player plans; autonomous puzzle planning remains unreliable. It is one-repeat development evidence, not model qualification or proof of learning effectiveness.
 

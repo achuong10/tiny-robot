@@ -1,11 +1,11 @@
-// P1 real-model smoke run. Explicit developer command: launches only the
+// Real-model smoke run. Explicit developer command: launches only the
 // pinned local llama.cpp server against pinned local weights, on loopback with
 // a per-run credential and a stripped environment. Every reply goes through
 // the same attempt reducer and parser the game uses. Results are development
 // observations, not qualification. Usage:
-//   npm run smoke:inference -- [--config light-cpu,balanced-cpu,balanced-vulkan] [--repeats 3] [--set p1|p4]
-// --set p4 runs the declared lesson 2 and 3 development cases (scripts/p4-dev-cases.ts).
-// --set p5 adds strict inability, natural ambiguity and continuation development cases.
+//   npm run smoke:inference -- --config gemma4-e4b-vulkan,balanced-vulkan --set instructions --repeats 3
+// --set basic checks delivery and continuation; clarification covers levels 2–3.
+// --set instructions adds strict inability, natural ambiguity and held continuations.
 // --set advanced exercises levels 4–6 with context, paired deliveries and combined constraints.
 // --profile skips security/cancel/restart probes; --cases selects a labeled subset.
 // --threads N --threads-batch N --temperature N --prompt-file <JSON> are labeled
@@ -25,11 +25,10 @@ import { PROMPT_VERSION } from "../src/inference/request.ts";
 import type { ModelRequest } from "../src/inference/request.ts";
 import { createFirstRoom, firstRoom } from "../src/lessons/first-room.ts";
 import { artifacts, RUNTIME_BUILD } from "./artifacts.ts";
-import { devCases as p1Cases } from "./p1-dev-cases.ts";
-import type { DevCase, ReplyKind } from "./p1-dev-cases.ts";
-import { p4DevCases } from "./p4-dev-cases.ts";
-import { p5DevCases } from "./p5-dev-cases.ts";
-import { qwenDevCases } from "./qwen-dev-cases.ts";
+import { devCases as basicCases } from "./basic-dev-cases.ts";
+import type { DevCase, ReplyKind } from "./basic-dev-cases.ts";
+import { clarificationDevCases } from "./clarification-dev-cases.ts";
+import { instructionDevCases } from "./instruction-dev-cases.ts";
 import { advancedDevCases } from "./advanced-dev-cases.ts";
 import { curriculumDevCases } from "./curriculum-dev-cases.ts";
 import { curriculumCoachedCases } from "./curriculum-coached-cases.ts";
@@ -42,9 +41,12 @@ const arg = (name: string): string | undefined => { const i = process.argv.index
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 const now = () => performance.now();
 
-const SET = arg("set") ?? "p1";
-if (!["p1", "p4", "p5", "qwen", "advanced", "curriculum", "curriculum-coached", "mechanics", "puzzles"].includes(SET)) throw Error("Unknown --set; use p1, p4, p5, qwen, advanced, curriculum, curriculum-coached, mechanics or puzzles");
-const allCases = SET === "puzzles" ? puzzleDevCases : SET === "mechanics" ? mechanicsDevCases : SET === "curriculum-coached" ? curriculumCoachedCases : SET === "curriculum" ? curriculumDevCases : SET === "advanced" ? advancedDevCases : SET === "qwen" ? qwenDevCases : SET === "p5" ? p5DevCases : SET === "p4" ? p4DevCases : p1Cases;
+const SET = arg("set") ?? "instructions";
+const caseSets = { basic: basicCases, clarification: clarificationDevCases, instructions: instructionDevCases,
+  advanced: advancedDevCases, curriculum: curriculumDevCases, "curriculum-coached": curriculumCoachedCases,
+  mechanics: mechanicsDevCases, puzzles: puzzleDevCases };
+if (!Object.hasOwn(caseSets, SET)) throw Error(`Unknown --set; use ${Object.keys(caseSets).join(", ")}`);
+const allCases = caseSets[SET as keyof typeof caseSets];
 const caseIds = arg("cases")?.split(",");
 if (caseIds?.some(id => !allCases.some(c => c.id === id))) throw Error("Unknown --cases ID");
 const devCases: readonly DevCase[] = caseIds ? allCases.filter(c => caseIds.includes(c.id)) : allCases;
@@ -55,11 +57,11 @@ const TEMPERATURE = boundedNumber(arg("temperature"), "temperature", 0, 2);
 const promptFile = arg("prompt-file");
 const promptExperiment = promptFile ? promptCandidate(JSON.parse(readFileSync(promptFile, "utf8"))) : undefined;
 
-// --mode on|low is a labeled experiment outside the planned bounded
-// configuration: model thinking with a capped reasoning budget on top of the
-// reply cap. "low" is Granite's low-effort thinking.
-type Mode = "off" | "on" | "low";
-const MODE: Mode = ((m: string) => m === "on" || m === "low" ? m : "off")(arg("mode") ?? "off");
+// --mode on is a labeled thinking experiment, with its own reasoning budget.
+type Mode = "off" | "on";
+const rawMode = arg("mode") ?? "off";
+if (rawMode !== "off" && rawMode !== "on") throw Error("--mode must be off or on");
+const MODE: Mode = rawMode;
 const REASONING_BUDGET = 1024;
 
 // Default decoding is the shipped compact grammar. --decode schema is a labeled
@@ -76,10 +78,6 @@ const qwen3: Family = { name: "Qwen3", modes: ["off", "on"],
   kwargs: m => ({ enable_thinking: m !== "off" }) };
 const gemma4: Family = { name: "Gemma 4", modes: ["off", "on"],
   sampling: () => ({ temperature: 1.0, top_p: 0.95, top_k: 64, min_p: 0.05 }), kwargs: m => ({ enable_thinking: m !== "off" }) };
-// Granite 4.2 thinks by default, so off must be explicit.
-const granite42: Family = { name: "Granite 4.2", modes: ["off", "on", "low"],
-  sampling: () => ({ temperature: 1.0, top_p: 0.95 }), kwargs: m => ({ enable_thinking: m !== "off", low_effort: m === "low" }) };
-const ministral3: Family = { name: "Ministral 3", modes: ["off"], sampling: () => ({ temperature: 0.1 }), kwargs: () => ({}) };
 
 type Config = Readonly<{ id: string; tier: string; model: string; family: Family; runtime: string; extra: readonly string[] }>;
 const cpu = (id: string, tier: string, model: string, family: Family): Config =>
@@ -87,17 +85,10 @@ const cpu = (id: string, tier: string, model: string, family: Family): Config =>
 const vulkan = (id: string, tier: string, model: string, family: Family): Config =>
   ({ id, tier, model, family, runtime: "llama-win-vulkan-x64", extra: ["-ngl", "999", "-dev", "Vulkan0"] });
 const configs: readonly Config[] = [
-  cpu("light-cpu", "Light", "qwen3-1.7b-q8_0", qwen3),
-  cpu("balanced-cpu", "Balanced", "qwen3-4b-q4_k_m", qwen3),
-  vulkan("balanced-vulkan", "Balanced", "qwen3-4b-q4_k_m", qwen3),
-  cpu("gemma4-e2b-cpu", "Light candidate", "gemma-4-e2b-it-qat-q4_0", gemma4),
-  vulkan("gemma4-e2b-vulkan", "Light candidate", "gemma-4-e2b-it-qat-q4_0", gemma4),
-  cpu("gemma4-e4b-cpu", "Balanced candidate", "gemma-4-e4b-it-qat-q4_0", gemma4),
-  vulkan("gemma4-e4b-vulkan", "Balanced candidate", "gemma-4-e4b-it-qat-q4_0", gemma4),
-  cpu("granite-3b-cpu", "Balanced candidate", "granite-4.2-3b-q4_k_m", granite42),
-  vulkan("granite-3b-vulkan", "Balanced candidate", "granite-4.2-3b-q4_k_m", granite42),
-  cpu("ministral-3b-cpu", "Balanced candidate", "ministral-3-3b-instruct-q4_k_m", ministral3),
-  vulkan("ministral-3b-vulkan", "Balanced candidate", "ministral-3-3b-instruct-q4_k_m", ministral3),
+  cpu("balanced-cpu", "Comparison candidate", "qwen3-4b-q4_k_m", qwen3),
+  vulkan("balanced-vulkan", "Comparison candidate", "qwen3-4b-q4_k_m", qwen3),
+  cpu("gemma4-e4b-cpu", "Balanced", "gemma-4-e4b-it-qat-q4_0", gemma4),
+  vulkan("gemma4-e4b-vulkan", "Balanced", "gemma-4-e4b-it-qat-q4_0", gemma4),
 ];
 const CONTEXT = 4096, TIMEOUT_MS = 60_000, CANCEL_GRACE_MS = 3_000;
 
@@ -129,10 +120,8 @@ function runtimeEnv(key: string): NodeJS.ProcessEnv {
 
 // Off needs a zero budget too: Gemma 4 otherwise opens a hidden thought
 // channel before schema-constrained JSON even with enable_thinking false.
-// Granite's template instead fails with a zero budget ("Unexpected empty
-// grammar stack" on b11669) and does not think when enable_thinking is false.
-const runtimeFlags = (config: Config) => MODE !== "off" ? ["--reasoning", "on", "--reasoning-budget", String(REASONING_BUDGET)]
-  : config.family === granite42 ? ["--reasoning", "off"] : ["--reasoning", "off", "--reasoning-budget", "0"];
+const runtimeFlags = () => MODE !== "off" ? ["--reasoning", "on", "--reasoning-budget", String(REASONING_BUDGET)]
+  : ["--reasoning", "off", "--reasoning-budget", "0"];
 const threadFlags = [...(THREADS === undefined ? [] : ["--threads", String(THREADS)]),
   ...(BATCH_THREADS === undefined ? [] : ["--threads-batch", String(BATCH_THREADS)])];
 const sampling = (config: Config) => ({ ...config.family.sampling(MODE), ...(TEMPERATURE === undefined ? {} : { temperature: TEMPERATURE }) });
@@ -142,7 +131,7 @@ async function launch(config: Config, port: number): Promise<Server> {
   const binary = join(root, artifact(config.runtime).path, "llama-server.exe");
   const args = ["-m", join(root, artifact(config.model).path), "--host", "127.0.0.1", "--port", String(port),
     "-c", String(CONTEXT), "-np", "1", "--no-webui", "--offline", "--timeout", "120", ...config.extra,
-    ...runtimeFlags(config), ...threadFlags];
+    ...runtimeFlags(), ...threadFlags];
   const child = spawn(binary, args, { env: runtimeEnv(key), stdio: ["ignore", "pipe", "pipe"], windowsHide: true, shell: false });
   const server: Server = { config, child, port, key, base: `http://127.0.0.1:${port}`, log: [], exit: null, loadMs: 0 };
   activeServers.add(server);
@@ -353,7 +342,7 @@ function percentile(values: readonly number[], p: number): number | null {
 }
 
 async function main() {
-  if (platform() !== "win32") throw new Error("Only Windows x64 runtimes are pinned for P1. Other platforms remain untested.");
+  if (platform() !== "win32") throw new Error("Only Windows x64 runtimes are pinned. Other platforms remain untested.");
   const selected = (arg("config")?.split(",") ?? configs.map(c => c.id)).map(id => {
     const c = configs.find(x => x.id === id); if (!c) throw new Error(`unknown config ${id}`); return c;
   }).filter(c => c.family.modes.includes(MODE) || (console.log(`skip ${c.id}: ${c.family.name} has no ${MODE} mode`), false));
@@ -368,7 +357,7 @@ async function main() {
     commit: spawnSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).stdout.trim(),
     dirtyWorkingTree: spawnSync("git", ["status", "--porcelain"], { cwd: root, encoding: "utf8" }).stdout.trim().length > 0,
     sourceHashes: Object.fromEntries(["src/inference/request.ts", "src/inference/contract.ts", "src/lessons/observation.ts", "src-tauri/src/catalog.rs", "src-tauri/src/runtime.rs",
-      "scripts/smoke-inference.ts", "scripts/p1-dev-cases.ts", "scripts/p4-dev-cases.ts", "scripts/p5-dev-cases.ts", "scripts/qwen-dev-cases.ts", "scripts/qualification-cases-v2.ts", "scripts/qualification-cases-v3.ts", "scripts/inference-profile.ts",
+      "scripts/smoke-inference.ts", "scripts/basic-dev-cases.ts", "scripts/clarification-dev-cases.ts", "scripts/instruction-dev-cases.ts", "scripts/inference-profile.ts",
       ...(SET === "mechanics" ? ["scripts/mechanics-dev-cases.ts", "scripts/mechanics-fixtures.ts", "src/lessons/mechanics.ts", "src/lessons/curriculum.ts"] : []),
       ...(SET === "puzzles" ? ["scripts/puzzle-dev-cases.ts", "scripts/puzzle-fixtures.ts", "src/lessons/puzzles.ts", "src/lessons/puzzle-catalog.ts", "src/lessons/puzzle-layouts.ts", "src/lessons/puzzle-tuning.ts", "src/lessons/mechanics.ts"] : []),
       ...(SET.startsWith("curriculum") ? ["scripts/curriculum-dev-cases.ts", "scripts/curriculum-coached-cases.ts", "src/lessons/curriculum.ts"] : []),
@@ -383,7 +372,7 @@ async function main() {
     timeoutMs: TIMEOUT_MS, repeats, timerCheck: { requestedMs: 200, measuredMs: Math.round(now() - t0) },
     machine: { os: `${platform()} ${release()}`, cpu: cpus()[0]?.model, logicalCpus: cpus().length,
       totalRamGiB: +(totalmem() / 2 ** 30).toFixed(1), freeRamGiBAtStart: +(freemem() / 2 ** 30).toFixed(1), powerMode: "unmeasured" },
-    caseSet: `scripts/${SET}-dev-cases.ts`,
+    caseSet: SET === "instructions" ? "scripts/instruction-dev-cases.ts" : SET === "curriculum-coached" ? "scripts/curriculum-coached-cases.ts" : `scripts/${SET}-dev-cases.ts`,
     cases: devCases.map(c => ({ id: c.id, lesson: (c.lesson ?? firstRoom).info.id, instruction: c.instruction, followUps: c.followUps ?? [],
       scriptedAnswer: c.answer, expectation: c.expectation, ...(c.authoredQuestion ? { authoredQuestion: c.authoredQuestion } : {}) })),
     configs: [] as unknown[],
@@ -445,7 +434,7 @@ async function main() {
     Object.assign(configReport, {
       config: config.id, tier: config.tier, family: config.family.name, sampling: sampling(config),
       templateKwargs: config.family.kwargs(MODE), model: artifact(config.model).source, modelFile: artifact(config.model).path,
-      modelSha256: artifact(config.model).sha256, runtime: artifact(config.runtime).id, args: [...config.extra, ...runtimeFlags(config), ...threadFlags],
+      modelSha256: artifact(config.model).sha256, runtime: artifact(config.runtime).id, args: [...config.extra, ...runtimeFlags(), ...threadFlags],
       loadMs: Math.round(server.loadMs), reloadMs: restarted ? Math.round(restarted.loadMs) : null, security, cancel, peakWorkingSetMiB: peakMiB, gpu,
       runtimeLog: facts, stop: stopped, restart: afterRestart ? { exitedBeforeRestart: stopped.exited, portClosed: stopped.portClosed, clearCaseAfterRestart: afterRestart.score, stop: restartStop } : "not run: profile only",
       portConflict, invalidOutputFixture: { label: "fixture, not model output", outcome: fixture.outcome, worldUnchanged: fixture.world === fixture.initial },

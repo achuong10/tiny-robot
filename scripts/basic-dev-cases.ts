@@ -1,6 +1,5 @@
-// P1 development set, declared before any model run. This is a viability
-// check, not the frozen qualification set. Expectations stay in this file and
-// never enter model requests.
+// Basic development cases. Private expectations never enter model requests.
+// Authored questions test continuation, not spontaneous clarification.
 import type { Attempt } from "../src/application/attempt.ts";
 import { objectiveComplete } from "../src/lessons/first-room.ts";
 import type { Lesson } from "../src/lessons/lesson.ts";

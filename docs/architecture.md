@@ -60,6 +60,8 @@ llama.cpp runs with a stripped environment, loopback binding, a per-run key, `--
 
 The native store exposes four records: sessions, progress, settings, and comparisons. Save validation checks shapes, references, bounds, and reproduction of the actual simulator trace before replay. Malformed entries are skipped with a visible notice. Recent history is bounded to twenty turns and the native four-megabyte record limit; up to five complete A/B pairs are saved separately.
 
+The desktop identifier `com.geckoroad.tinyrobot` determines the app-data locations. Keep it stable when updating the independent project; a different identifier uses separate model and save directories.
+
 New turns store model and generation settings. A comparison reconstructs a turn's starting room and supplied context, then runs revised wording or another installed model. Comparison progress is separate and never updates live best scores. Older records replay, but exact new comparisons require compatible current prompt/decoding settings.
 
 Changing models starts a fresh lesson; recovery of the same model preserves progress. There is one active generation and one loaded model at a time. Operation IDs and request tickets prevent stale replies or cancellation from targeting a newer operation.

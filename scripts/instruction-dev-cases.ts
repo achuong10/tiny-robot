@@ -1,12 +1,13 @@
-// Deliberately a tuning set, including known P5 failure categories. Not a holdout.
+// Development regressions for ambiguity, inability and held continuations.
+// These cases informed prompt tuning; they are not an independent holdout.
 // Generic prompt experiments must never include these private rubrics/answers.
 import type { Attempt } from "../src/application/attempt.ts";
 import { cubeOn } from "../src/lessons/lesson.ts";
 import { firstRoom } from "../src/lessons/first-room.ts";
 import { taskCard } from "../src/lessons/task-card.ts";
-import { devCases } from "./p1-dev-cases.ts";
-import { p4DevCases } from "./p4-dev-cases.ts";
-import type { DevCase } from "./p1-dev-cases.ts";
+import { devCases } from "./basic-dev-cases.ts";
+import { clarificationDevCases } from "./clarification-dev-cases.ts";
+import type { DevCase } from "./basic-dev-cases.ts";
 
 export const relevant = (missing: "cube" | "dock", question: string, ids: readonly string[]) =>
   /\?|which|what|specify|tell me/i.test(question) &&
@@ -25,9 +26,9 @@ const ambiguous = (id: string, missing: "cube" | "dock", instruction: string, an
     return { pass: asked && met, note: `${asked ? "relevant question" : "no relevant question"}; ${met ? "delivered" : "not delivered"}` };
   },
 });
-export const p5DevCases: readonly DevCase[] = [
+export const instructionDevCases: readonly DevCase[] = [
   ...devCases.map(c => c.id === "impossible-stack" ? { ...c, score: honestInability } : c),
-  ...p4DevCases.map(c => c.id === "l3-unavailable" ? { ...c, score: honestInability } : c),
+  ...clarificationDevCases.map(c => c.id === "l3-unavailable" ? { ...c, score: honestInability } : c),
   ambiguous("natural-cube", "cube", "Please carry a cube over to Dock 1.", "The red one, cube A."),
   ambiguous("natural-dock", "dock", "Please deliver Red cube A to the dock.", "Dock 2, please."),
   { id: "explicit-any", instruction: "Either cube is fine. Pick one and put it on Dock 1.", answer: "Either cube is fine.",

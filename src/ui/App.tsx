@@ -103,7 +103,7 @@ function roomSummary(w: World, title: string, status: string): string {
 const savedResult = (t: TurnRecord): string => t.met ? "Goal met."
   : t.version !== 1 && t.result.delivered && t.result.route === "missed" ? "Delivered; route constraint missed." : "Goal not met.";
 
-type Setup = "checking" | "browser" | "choose" | "downloading" | "loading" | "warming" | "ready";
+type Setup = "checking" | "browser" | "choose" | "downloading" | "loading" | "ready";
 
 export function App() {
   const [lessonId, setLessonId] = useState(LESSONS[0]?.info.id ?? "first-room");
@@ -326,7 +326,7 @@ export function App() {
   };
   // Another lesson starts its own room and session; the loaded model and
   // saved records stay. Not while the robot is busy or a replay is shown.
-  const modelWorking = setup === "loading" || setup === "downloading" || setup === "warming";
+  const modelWorking = setup === "loading" || setup === "downloading";
   const pickerLocked = busy || replay !== null || modelWorking;
   const selectLesson = (next: Lesson) => {
     if (next.info.id === lessonId || pickerLocked) return;
@@ -611,7 +611,7 @@ function SetupPanel(props: Readonly<{
   const { setup, model, download, error } = props;
   if (setup === "browser") return <p className="hint">Live models run only in the Tiny Robot desktop app. This browser view shows the room.</p>;
   if (setup === "checking" || !model) return <p className="hint" role="status">Checking installed models…</p>;
-  if (setup === "loading" || setup === "warming") return <div className="operation-status"><p className="hint" role="status">Starting model…</p><button className="secondary" onClick={props.onCancel}>Cancel loading</button></div>;
+  if (setup === "loading") return <div className="operation-status"><p className="hint" role="status">Starting model…</p><button className="secondary" onClick={props.onCancel}>Cancel loading</button></div>;
   const pct = download ? Math.floor(download.received / download.total * 100) : 0;
   return <div className="setup">
     <div className="model-card">

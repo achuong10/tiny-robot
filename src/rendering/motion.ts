@@ -88,7 +88,7 @@ export function poseAt(prev: World, step: Step, t: number): Pose {
   return { ...base, cubes: base.cubes.map(c => c.id === step.cubeId ? { id: c.id, floor: k <= 0 ? null : step.to, hand: 1 - k } : c) };
 }
 
-// Durations in ms within the DESIGN.md ranges; reduced motion drops turns
+// Durations in ms; reduced motion drops turns
 // and shortens transitions. Speed is a replay multiplier (1 or 2).
 export const MOTION = {
   normal: { turn: 140, move: 240, pickup: 340, place: 340, transfer: 480, success: 800 },

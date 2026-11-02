@@ -2,7 +2,7 @@
 // deliberately explicit player instructions test coached feasibility, not
 // independent planning. Initial failures stay in their original report.
 import { CURRICULUM } from "../src/lessons/curriculum.ts";
-import type { DevCase } from "./p1-dev-cases.ts";
+import type { DevCase } from "./basic-dev-cases.ts";
 
 const deliver = (cube: string, dock: number) => `This turn only: move next to cube-${cube}, pick up cube-${cube}, move next to dock-${dock}, then place the held cube on dock-${dock}. Do not move any other cube or perform later deliveries.`;
 const rotate = [deliver("a", 4), deliver("c", 1), deliver("b", 3), deliver("a", 2)];

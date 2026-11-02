@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { boundedNumber, profileReplies, promptCandidate } from "../scripts/inference-profile.ts";
-import { honestInability, relevant } from "../scripts/p5-dev-cases.ts";
+import { honestInability, relevant } from "../scripts/instruction-dev-cases.ts";
 import { createAttempt, reduce } from "../src/application/attempt.ts";
 import { firstRoom } from "../src/lessons/first-room.ts";
 

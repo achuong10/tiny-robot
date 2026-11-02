@@ -1,7 +1,7 @@
 // Declared before model testing. Explicit player-authored task wording and
 // continuations; private evaluator data is used only by the scoring callback.
 import { CURRICULUM } from "../src/lessons/curriculum.ts";
-import type { DevCase } from "./p1-dev-cases.ts";
+import type { DevCase } from "./basic-dev-cases.ts";
 
 const avoid = "Avoid marked-strip and quiet-patch on every move.";
 const pair = "Put Red cube A on Dock 2, then Blue cube B on Dock 1.";

@@ -337,7 +337,7 @@ describe("session evidence records", () => {
     // Its transition is still checked against its own trace.
     expect(load({ ...unknown, factsAfter: t.factsBefore }).value.turns).toEqual([]);
   });
-  it("reads P3 version 1 files and keeps them alongside new turns", () => {
+  it("reads legacy version 1 files and keeps them alongside new turns", () => {
     const legacy = record();
     const p3 = parseSessions(JSON.stringify({ version: 1, turns: [legacy] }));
     expect(p3).toEqual({ value: { version: 2, turns: [legacy] }, notice: null });
@@ -346,7 +346,7 @@ describe("session evidence records", () => {
     expect(parseSessions(JSON.stringify(mixed)).value).toEqual(mixed);
     // A version 1 file cannot contain version 2 turns.
     expect(parseSessions(JSON.stringify({ version: 1, turns: mixed.turns })).value.turns).toEqual([legacy]);
-    // Scores keep their P3 format and keys.
+    // Scores keep their version 1 format and keys.
     const best = { "first-room/m": { score: 1000, turns: 1, at: "2026-10-25T00:00:00.000Z" } };
     expect(parseProgress(JSON.stringify({ version: 1, best })).value.best).toEqual(best);
     expect(PROGRESS_VERSION).toBe(1);

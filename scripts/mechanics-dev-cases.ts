@@ -4,7 +4,7 @@ import { mechanicsFixtures } from "./mechanics-fixtures.ts";
 import { runPlan } from "../src/domain/world.ts";
 import { firstRoom } from "../src/lessons/first-room.ts";
 import { cubeOn } from "../src/lessons/lesson.ts";
-import type { DevCase } from "./p1-dev-cases.ts";
+import type { DevCase } from "./basic-dev-cases.ts";
 
 export const mechanicsDevCases: readonly DevCase[] = [
   { id: "old-room-regression", lesson: firstRoom, instruction: "Deliver Red cube A to Dock 1.", answer: "Red cube A to Dock 1.",

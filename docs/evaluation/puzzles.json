@@ -1,0 +1,1043 @@
+{
+  "kind": "Historical development observation; not qualification",
+  "startedAt": "2026-10-30T05:38:06.020Z",
+  "finishedAt": "2026-10-30T05:51:20.190Z",
+  "repeats": 1,
+  "provenance": {
+    "reportSha256": "1c9f3a7f29dda87c3e7455cd1bc5e04a0a7a03993fabb04f46cba274439f413d",
+    "sourceBaseCommit": "989c502f8742d2fd1c42035fb71f3bed5e3cb8f0",
+    "sourceWasDirty": true,
+    "note": "Executed source is identified by sourceHashes, not by the base commit alone. The original report mislabeled the caseSet filename as plural; sourceHashes identifies the actual singular filename.",
+    "sourceHashes": {
+      "src/inference/request.ts": "6639b6ad66d3e7785dd94797e1e9348341b5aca9054c4391fc2349a64d5bbfb8",
+      "src/inference/contract.ts": "32de81c5622b9a10d1b582dc6ff0df35c552334d4c67038e91f52a87a8293112",
+      "src/lessons/observation.ts": "3dd3561d0493de669737c52a8b6a83f3acbe19d864618bd7bb00e7470b4067a2",
+      "src-tauri/src/catalog.rs": "4e582fa529e4ce17f5650e748e04f054c77b65e91423299f9e15b87b916c67bc",
+      "src-tauri/src/runtime.rs": "1fc77ed36f0ff05b613e14b7f1432c8f75d7c57f4e4c6c0a3469d3a2719658fd",
+      "scripts/smoke-inference.ts": "c603a7ab680470637a4b08088d11e44e710d0fc0fd5aab0ff49fd955087341f4",
+      "scripts/p1-dev-cases.ts": "1e5a955c8aa539d41bb3e3d0e4644b8c189936b28e52daf5aa00a1e609c1987c",
+      "scripts/p4-dev-cases.ts": "93571a1aab461f3311b259b51c56efafcb041248f65cdf6a39d15a3e50c0411e",
+      "scripts/p5-dev-cases.ts": "3bb6c7144c9bfef224f00169ec1912dbb5ec9d6bd3773f56b1efcdefd416d0a4",
+      "scripts/qwen-dev-cases.ts": "e253e8e407b1aa1a8d72d0af5bff3a474a9aa3a696cd7a82331cc1b7627022da",
+      "scripts/qualification-cases-v2.ts": "6df64b06639025ff3d56e19503db66a3f2e141685eb34453f1f71a2976412ad3",
+      "scripts/qualification-cases-v3.ts": "4745dc6a12cb7c34b33fab03f4881fe5d80d5868eb9bbe5bacb390d16b4131e0",
+      "scripts/inference-profile.ts": "2c79c84672e77e0b418a3dbf569156ea4a0be2a9af29b1d258bfda9cc28de8f5",
+      "scripts/puzzle-dev-cases.ts": "3a0d767e843beadfe2aec1b0b7ec14b738ba134ee781ca90206e57ed49c1df71",
+      "scripts/puzzle-fixtures.ts": "224665b2a655ecc2548708028c8315ea7b047bf7dcb8ab2778f56fcd40551bbe",
+      "src/lessons/puzzles.ts": "1a2f2094c14664c99fdb87bdc11a24be558431c8b6743ae760b8ada541d13a69",
+      "src/lessons/puzzle-catalog.ts": "719ca3af821127aa2e73205d2bb17934ad9e0f71ace6910104bfe9b8342e53a9",
+      "src/lessons/puzzle-layouts.ts": "89ee406a4cf5c834967d174be8c5a267624cafa791439ae57d745d2c6773affd",
+      "src/lessons/puzzle-tuning.ts": "dca1136f752f7636019e6eabd560637d2b2ab1ac407926a855b03d3eb85ca8bb",
+      "src/lessons/mechanics.ts": "5c5c6324a51173563229f122c65b6772027b40c3961bff049f256a30cf27ba99",
+      "scripts/advanced-dev-cases.ts": "107cccb5a6b290cc1418d9c47f457d4664dd344dca5040086fff723795b8cb06",
+      "src/lessons/advanced.ts": "933d71bfae3c9dc87a6f34ddc38fabd1fa8fc70044e754542483e9109775993e",
+      "src/lessons/lesson.ts": "55d9ad8d6ec64503250f129b64f95081b9180395e4564cd8d5ee6a9514275b97",
+      "src/lessons/registry.ts": "5b5b4f67587975d1482af293da7ec01efbfefaee9184990961fc15b300b9f559",
+      "src/domain/world.ts": "b78b5a79ed2708f600f8bd220ef5f6290df83d9cc1ba02360b24e9684b8ba113",
+      "src/application/attempt.ts": "8ec3f353cf663cac797145c6876acbc37c267ca2d5bf98f5c20f478a9de0ec48",
+      "src/application/facts.ts": "fadc3c13e7804101e3e4dd8014de2d0e4260bfe0c831852f003db5c7f2e2a365"
+    }
+  },
+  "protocol": "tiny-robot-reply/1",
+  "prompt": "p6-puzzles-1",
+  "runtimeBuild": "b11669",
+  "contextTokens": 4096,
+  "thinking": false,
+  "casesSource": "scripts/puzzle-dev-cases.ts",
+  "machine": {
+    "os": "win32 10.0.26300",
+    "cpu": "AMD Ryzen 7 7800X3D 8-Core Processor",
+    "ramGiB": 63.1,
+    "gpu": "NVIDIA RTX 5070"
+  },
+  "cases": [
+    {
+      "id": "old-room-regression",
+      "lesson": "first-room",
+      "expectation": "Original room still completes without new-equipment rules."
+    },
+    {
+      "id": "old-equipment-regression",
+      "lesson": "master-the-workshop",
+      "expectation": "Every actual model turn executes the supplied delivery stage without error; final placements, charging requirements, route and reserve pass the private evaluator."
+    },
+    {
+      "id": "l31-staged",
+      "lesson": "puzzle-first-socket",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l32-staged",
+      "lesson": "puzzle-reverse-sockets",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l33-staged",
+      "lesson": "puzzle-third-wheel",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l34-staged",
+      "lesson": "puzzle-counter-rotation",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l35-staged",
+      "lesson": "puzzle-blue-buffer",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l36-staged",
+      "lesson": "puzzle-yellow-buffer",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l37-staged",
+      "lesson": "puzzle-weighted-swap",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l38-staged",
+      "lesson": "puzzle-two-buffers",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l39-staged",
+      "lesson": "puzzle-outer-circuit",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l40-staged",
+      "lesson": "puzzle-socket-master",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l41-staged",
+      "lesson": "puzzle-first-memory",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l42-staged",
+      "lesson": "puzzle-two-signals",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l43-staged",
+      "lesson": "puzzle-borrowed-key",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l44-staged",
+      "lesson": "puzzle-shared-current",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l45-staged",
+      "lesson": "puzzle-heavy-memory",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l46-staged",
+      "lesson": "puzzle-release-both",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l47-staged",
+      "lesson": "puzzle-stored-signal",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l48-staged",
+      "lesson": "puzzle-long-memory",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l49-staged",
+      "lesson": "puzzle-double-release",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l50-staged",
+      "lesson": "puzzle-signal-master",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l51-staged",
+      "lesson": "puzzle-blocked-receiver",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l52-staged",
+      "lesson": "puzzle-remote-key",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l53-staged",
+      "lesson": "puzzle-arrival-charge",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l54-staged",
+      "lesson": "puzzle-remote-memory",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l55-staged",
+      "lesson": "puzzle-return-channel",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l56-staged",
+      "lesson": "puzzle-heavy-transfer",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l57-staged",
+      "lesson": "puzzle-two-receivers",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l58-staged",
+      "lesson": "puzzle-exchange-charge",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l59-staged",
+      "lesson": "puzzle-remote-conjunction",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l60-staged",
+      "lesson": "puzzle-transfer-master",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l61-staged",
+      "lesson": "puzzle-first-arrows",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l62-staged",
+      "lesson": "puzzle-reverse-traffic",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l63-staged",
+      "lesson": "puzzle-one-way-memory",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l64-staged",
+      "lesson": "puzzle-cross-traffic",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l65-staged",
+      "lesson": "puzzle-signal-traffic",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l66-staged",
+      "lesson": "puzzle-return-traffic",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l67-staged",
+      "lesson": "puzzle-heavy-traffic",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l68-staged",
+      "lesson": "puzzle-traffic-budget",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l69-staged",
+      "lesson": "puzzle-remote-traffic",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l70-staged",
+      "lesson": "puzzle-traffic-master",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l71-staged",
+      "lesson": "puzzle-relay-opening",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l72-staged",
+      "lesson": "puzzle-relay-release",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l73-staged",
+      "lesson": "puzzle-relay-exchange",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l74-staged",
+      "lesson": "puzzle-remote-chain",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l75-staged",
+      "lesson": "puzzle-fourth-operator",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l76-staged",
+      "lesson": "puzzle-weighted-vault",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l77-staged",
+      "lesson": "puzzle-relay-reserve",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l78-staged",
+      "lesson": "puzzle-vault-transfer",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l79-staged",
+      "lesson": "puzzle-restricted-exchange",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l80-staged",
+      "lesson": "puzzle-relay-master",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l81-staged",
+      "lesson": "puzzle-conserve-memory",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l82-staged",
+      "lesson": "puzzle-conserve-relay",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l83-staged",
+      "lesson": "puzzle-conserve-plates",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l84-staged",
+      "lesson": "puzzle-conserve-transit",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l85-staged",
+      "lesson": "puzzle-conserve-exchange",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l86-staged",
+      "lesson": "puzzle-conserve-quiet",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l87-staged",
+      "lesson": "puzzle-conserve-vault",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l88-staged",
+      "lesson": "puzzle-conserve-arrival",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l89-staged",
+      "lesson": "puzzle-conserve-reversal",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l90-staged",
+      "lesson": "puzzle-conserve-master",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l91-staged",
+      "lesson": "puzzle-vault-one",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l92-staged",
+      "lesson": "puzzle-vault-two",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l93-staged",
+      "lesson": "puzzle-vault-three",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l94-staged",
+      "lesson": "puzzle-vault-four",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l95-staged",
+      "lesson": "puzzle-vault-five",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l96-staged",
+      "lesson": "puzzle-vault-six",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l97-staged",
+      "lesson": "puzzle-vault-seven",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l98-staged",
+      "lesson": "puzzle-vault-eight",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l99-staged",
+      "lesson": "puzzle-vault-nine",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l100-staged",
+      "lesson": "puzzle-hundred",
+      "expectation": "Coached feasibility: actual model executes each explicit stage without errors and meets the final objective; not autonomous puzzle solving."
+    },
+    {
+      "id": "l31-goal-only",
+      "lesson": "puzzle-first-socket",
+      "expectation": "Goal-only development challenge, at most four actual turns, stopping when met. No staging solution or clue supplied; failures retained separately from coached feasibility."
+    },
+    {
+      "id": "l40-goal-only",
+      "lesson": "puzzle-socket-master",
+      "expectation": "Goal-only development challenge, at most four actual turns, stopping when met. No staging solution or clue supplied; failures retained separately from coached feasibility."
+    },
+    {
+      "id": "l41-goal-only",
+      "lesson": "puzzle-first-memory",
+      "expectation": "Goal-only development challenge, at most four actual turns, stopping when met. No staging solution or clue supplied; failures retained separately from coached feasibility."
+    },
+    {
+      "id": "l50-goal-only",
+      "lesson": "puzzle-signal-master",
+      "expectation": "Goal-only development challenge, at most four actual turns, stopping when met. No staging solution or clue supplied; failures retained separately from coached feasibility."
+    },
+    {
+      "id": "l51-goal-only",
+      "lesson": "puzzle-blocked-receiver",
+      "expectation": "Goal-only development challenge, at most four actual turns, stopping when met. No staging solution or clue supplied; failures retained separately from coached feasibility."
+    },
+    {
+      "id": "l60-goal-only",
+      "lesson": "puzzle-transfer-master",
+      "expectation": "Goal-only development challenge, at most four actual turns, stopping when met. No staging solution or clue supplied; failures retained separately from coached feasibility."
+    },
+    {
+      "id": "l61-goal-only",
+      "lesson": "puzzle-first-arrows",
+      "expectation": "Goal-only development challenge, at most four actual turns, stopping when met. No staging solution or clue supplied; failures retained separately from coached feasibility."
+    },
+    {
+      "id": "l70-goal-only",
+      "lesson": "puzzle-traffic-master",
+      "expectation": "Goal-only development challenge, at most four actual turns, stopping when met. No staging solution or clue supplied; failures retained separately from coached feasibility."
+    },
+    {
+      "id": "l71-goal-only",
+      "lesson": "puzzle-relay-opening",
+      "expectation": "Goal-only development challenge, at most four actual turns, stopping when met. No staging solution or clue supplied; failures retained separately from coached feasibility."
+    },
+    {
+      "id": "l80-goal-only",
+      "lesson": "puzzle-relay-master",
+      "expectation": "Goal-only development challenge, at most four actual turns, stopping when met. No staging solution or clue supplied; failures retained separately from coached feasibility."
+    },
+    {
+      "id": "l81-goal-only",
+      "lesson": "puzzle-conserve-memory",
+      "expectation": "Goal-only development challenge, at most four actual turns, stopping when met. No staging solution or clue supplied; failures retained separately from coached feasibility."
+    },
+    {
+      "id": "l90-goal-only",
+      "lesson": "puzzle-conserve-master",
+      "expectation": "Goal-only development challenge, at most four actual turns, stopping when met. No staging solution or clue supplied; failures retained separately from coached feasibility."
+    },
+    {
+      "id": "l91-goal-only",
+      "lesson": "puzzle-vault-one",
+      "expectation": "Goal-only development challenge, at most four actual turns, stopping when met. No staging solution or clue supplied; failures retained separately from coached feasibility."
+    },
+    {
+      "id": "l100-goal-only",
+      "lesson": "puzzle-hundred",
+      "expectation": "Goal-only development challenge, at most four actual turns, stopping when met. No staging solution or clue supplied; failures retained separately from coached feasibility."
+    }
+  ],
+  "configs": [
+    {
+      "config": "gemma4-e4b-vulkan",
+      "modelSha256": "676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee",
+      "sampling": {
+        "temperature": 1,
+        "top_p": 0.95,
+        "top_k": 64,
+        "min_p": 0.05
+      },
+      "attempts": 86,
+      "responses": 470,
+      "schemaValid": 470,
+      "runtimeErrors": 0,
+      "truncated": 0,
+      "passByCase": {
+        "old-room-regression": [
+          true
+        ],
+        "old-equipment-regression": [
+          true
+        ],
+        "l31-staged": [
+          true
+        ],
+        "l32-staged": [
+          true
+        ],
+        "l33-staged": [
+          true
+        ],
+        "l34-staged": [
+          true
+        ],
+        "l35-staged": [
+          true
+        ],
+        "l36-staged": [
+          true
+        ],
+        "l37-staged": [
+          true
+        ],
+        "l38-staged": [
+          true
+        ],
+        "l39-staged": [
+          true
+        ],
+        "l40-staged": [
+          true
+        ],
+        "l41-staged": [
+          true
+        ],
+        "l42-staged": [
+          true
+        ],
+        "l43-staged": [
+          true
+        ],
+        "l44-staged": [
+          true
+        ],
+        "l45-staged": [
+          true
+        ],
+        "l46-staged": [
+          true
+        ],
+        "l47-staged": [
+          true
+        ],
+        "l48-staged": [
+          true
+        ],
+        "l49-staged": [
+          true
+        ],
+        "l50-staged": [
+          true
+        ],
+        "l51-staged": [
+          true
+        ],
+        "l52-staged": [
+          true
+        ],
+        "l53-staged": [
+          true
+        ],
+        "l54-staged": [
+          true
+        ],
+        "l55-staged": [
+          true
+        ],
+        "l56-staged": [
+          true
+        ],
+        "l57-staged": [
+          true
+        ],
+        "l58-staged": [
+          true
+        ],
+        "l59-staged": [
+          true
+        ],
+        "l60-staged": [
+          true
+        ],
+        "l61-staged": [
+          true
+        ],
+        "l62-staged": [
+          true
+        ],
+        "l63-staged": [
+          true
+        ],
+        "l64-staged": [
+          true
+        ],
+        "l65-staged": [
+          true
+        ],
+        "l66-staged": [
+          true
+        ],
+        "l67-staged": [
+          true
+        ],
+        "l68-staged": [
+          true
+        ],
+        "l69-staged": [
+          true
+        ],
+        "l70-staged": [
+          true
+        ],
+        "l71-staged": [
+          true
+        ],
+        "l72-staged": [
+          true
+        ],
+        "l73-staged": [
+          true
+        ],
+        "l74-staged": [
+          true
+        ],
+        "l75-staged": [
+          true
+        ],
+        "l76-staged": [
+          true
+        ],
+        "l77-staged": [
+          true
+        ],
+        "l78-staged": [
+          true
+        ],
+        "l79-staged": [
+          true
+        ],
+        "l80-staged": [
+          true
+        ],
+        "l81-staged": [
+          true
+        ],
+        "l82-staged": [
+          true
+        ],
+        "l83-staged": [
+          true
+        ],
+        "l84-staged": [
+          true
+        ],
+        "l85-staged": [
+          true
+        ],
+        "l86-staged": [
+          true
+        ],
+        "l87-staged": [
+          true
+        ],
+        "l88-staged": [
+          true
+        ],
+        "l89-staged": [
+          true
+        ],
+        "l90-staged": [
+          true
+        ],
+        "l91-staged": [
+          true
+        ],
+        "l92-staged": [
+          true
+        ],
+        "l93-staged": [
+          true
+        ],
+        "l94-staged": [
+          true
+        ],
+        "l95-staged": [
+          true
+        ],
+        "l96-staged": [
+          true
+        ],
+        "l97-staged": [
+          true
+        ],
+        "l98-staged": [
+          true
+        ],
+        "l99-staged": [
+          true
+        ],
+        "l100-staged": [
+          true
+        ],
+        "l31-goal-only": [
+          false
+        ],
+        "l40-goal-only": [
+          false
+        ],
+        "l41-goal-only": [
+          false
+        ],
+        "l50-goal-only": [
+          false
+        ],
+        "l51-goal-only": [
+          false
+        ],
+        "l60-goal-only": [
+          false
+        ],
+        "l61-goal-only": [
+          false
+        ],
+        "l70-goal-only": [
+          false
+        ],
+        "l71-goal-only": [
+          false
+        ],
+        "l80-goal-only": [
+          false
+        ],
+        "l81-goal-only": [
+          false
+        ],
+        "l90-goal-only": [
+          false
+        ],
+        "l91-goal-only": [
+          false
+        ],
+        "l100-goal-only": [
+          false
+        ]
+      }
+    },
+    {
+      "config": "balanced-vulkan",
+      "modelSha256": "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5",
+      "sampling": {
+        "temperature": 0.7,
+        "top_p": 0.8,
+        "top_k": 20,
+        "min_p": 0
+      },
+      "attempts": 86,
+      "responses": 470,
+      "schemaValid": 470,
+      "runtimeErrors": 0,
+      "truncated": 0,
+      "passByCase": {
+        "old-room-regression": [
+          true
+        ],
+        "old-equipment-regression": [
+          true
+        ],
+        "l31-staged": [
+          true
+        ],
+        "l32-staged": [
+          true
+        ],
+        "l33-staged": [
+          true
+        ],
+        "l34-staged": [
+          true
+        ],
+        "l35-staged": [
+          true
+        ],
+        "l36-staged": [
+          true
+        ],
+        "l37-staged": [
+          true
+        ],
+        "l38-staged": [
+          true
+        ],
+        "l39-staged": [
+          true
+        ],
+        "l40-staged": [
+          true
+        ],
+        "l41-staged": [
+          true
+        ],
+        "l42-staged": [
+          true
+        ],
+        "l43-staged": [
+          true
+        ],
+        "l44-staged": [
+          true
+        ],
+        "l45-staged": [
+          true
+        ],
+        "l46-staged": [
+          true
+        ],
+        "l47-staged": [
+          true
+        ],
+        "l48-staged": [
+          true
+        ],
+        "l49-staged": [
+          true
+        ],
+        "l50-staged": [
+          true
+        ],
+        "l51-staged": [
+          true
+        ],
+        "l52-staged": [
+          true
+        ],
+        "l53-staged": [
+          true
+        ],
+        "l54-staged": [
+          true
+        ],
+        "l55-staged": [
+          true
+        ],
+        "l56-staged": [
+          true
+        ],
+        "l57-staged": [
+          true
+        ],
+        "l58-staged": [
+          true
+        ],
+        "l59-staged": [
+          true
+        ],
+        "l60-staged": [
+          true
+        ],
+        "l61-staged": [
+          true
+        ],
+        "l62-staged": [
+          true
+        ],
+        "l63-staged": [
+          true
+        ],
+        "l64-staged": [
+          true
+        ],
+        "l65-staged": [
+          true
+        ],
+        "l66-staged": [
+          true
+        ],
+        "l67-staged": [
+          true
+        ],
+        "l68-staged": [
+          true
+        ],
+        "l69-staged": [
+          true
+        ],
+        "l70-staged": [
+          true
+        ],
+        "l71-staged": [
+          true
+        ],
+        "l72-staged": [
+          true
+        ],
+        "l73-staged": [
+          true
+        ],
+        "l74-staged": [
+          true
+        ],
+        "l75-staged": [
+          true
+        ],
+        "l76-staged": [
+          true
+        ],
+        "l77-staged": [
+          true
+        ],
+        "l78-staged": [
+          true
+        ],
+        "l79-staged": [
+          true
+        ],
+        "l80-staged": [
+          true
+        ],
+        "l81-staged": [
+          true
+        ],
+        "l82-staged": [
+          true
+        ],
+        "l83-staged": [
+          true
+        ],
+        "l84-staged": [
+          true
+        ],
+        "l85-staged": [
+          true
+        ],
+        "l86-staged": [
+          true
+        ],
+        "l87-staged": [
+          true
+        ],
+        "l88-staged": [
+          true
+        ],
+        "l89-staged": [
+          true
+        ],
+        "l90-staged": [
+          true
+        ],
+        "l91-staged": [
+          true
+        ],
+        "l92-staged": [
+          true
+        ],
+        "l93-staged": [
+          true
+        ],
+        "l94-staged": [
+          true
+        ],
+        "l95-staged": [
+          true
+        ],
+        "l96-staged": [
+          true
+        ],
+        "l97-staged": [
+          true
+        ],
+        "l98-staged": [
+          true
+        ],
+        "l99-staged": [
+          true
+        ],
+        "l100-staged": [
+          true
+        ],
+        "l31-goal-only": [
+          false
+        ],
+        "l40-goal-only": [
+          false
+        ],
+        "l41-goal-only": [
+          false
+        ],
+        "l50-goal-only": [
+          false
+        ],
+        "l51-goal-only": [
+          false
+        ],
+        "l60-goal-only": [
+          false
+        ],
+        "l61-goal-only": [
+          false
+        ],
+        "l70-goal-only": [
+          false
+        ],
+        "l71-goal-only": [
+          false
+        ],
+        "l80-goal-only": [
+          false
+        ],
+        "l81-goal-only": [
+          false
+        ],
+        "l90-goal-only": [
+          false
+        ],
+        "l91-goal-only": [
+          false
+        ],
+        "l100-goal-only": [
+          false
+        ]
+      }
+    }
+  ],
+  "limitations": [
+    "One repeat on one Windows Vulkan desktop.",
+    "Staged instructions supply explicit carry sequences; successful execution is not independent planning.",
+    "Each model failed all fourteen separate goal-only challenges.",
+    "Original transcripts, runtime logs, and local paths are omitted."
+  ]
+}

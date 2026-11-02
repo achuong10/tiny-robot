@@ -1,6 +1,7 @@
 {
   "name": "tiny-robot",
   "version": "0.1.0",
+  "license": "UNLICENSED",
   "private": true,
   "type": "module",
   "packageManager": "npm@11.11.0",
@@ -23,7 +24,7 @@
     "dev:desktop": "node scripts/desktop.mjs dev",
     "build:desktop": "node scripts/desktop.mjs build --no-bundle",
     "check": "npm run typecheck && npm test && npm run check:docs",
-    "check:docs": "node scripts/check-plan.mjs",
+    "check:docs": "node scripts/check-docs.mjs",
     "package:windows": "node scripts/desktop.mjs build --bundles nsis"
   },
   "dependencies": {

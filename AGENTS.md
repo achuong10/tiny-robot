@@ -1,6 +1,6 @@
 # Tiny Robot agent guide
 
-Read README.md for current implementation, docs/plan/README.md for the canonical product plan, and docs/verification.md for recorded checks and platform coverage.
+Read README.md for the overview, docs/architecture.md and docs/gameplay.md for current contracts, docs/development.md for setup, and docs/verification.md for checks and platform coverage.
 
 ## Change rules
 - src/lessons/observation.ts is the only path from world state to model-visible data.
@@ -27,7 +27,7 @@ Keep package-lock.json and src-tauri/Cargo.lock consistent with dependency chang
 - For non-thinking runs pass --reasoning off with --reasoning-budget 0; Gemma 4 otherwise generates hidden thought tokens before constrained JSON.
 - No unrequested model downloads, telemetry, cloud fallback or public release.
 - No GitHub Actions workflows consuming minutes without Alex's approval.
-- Keep generated outputs, models, local tools and personal input out of Git.
+- Keep generated outputs, models, local tools and personal input out of Git. Curated documentation screenshots may live in docs/images/ with capture provenance.
 - Use original or licensed assets; no employer/client material. Final creative and release approval remain Alex's.
 - Do not commit or push unless requested.
 

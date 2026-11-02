@@ -1,8 +1,8 @@
 # Puzzle campaign: levels 31–100
 
-Alex requested seventy varied levels with increasing difficulty, less guidance
-and more mechanics. The campaign has seven fixed ten-level chapters. It uses
-the existing local model, three validated actions and deterministic simulator.
+Levels 31–100 form seven fixed ten-level chapters with fading guidance
+and additional mechanics. The campaign uses the same local model interface,
+three validated actions, and deterministic simulator as the earlier levels.
 Every puzzle has a verified authored solution. Fixed rows build deterministic
 layouts; there is no random level generation, automatic solver, hidden scripted
 player, unlock requirement or new native command.

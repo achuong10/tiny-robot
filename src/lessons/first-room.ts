@@ -42,7 +42,7 @@ export const firstRoomEvaluator: Evaluator = {
 
 // Authored turn feedback from objective facts only: the observed result, any
 // execution problem, and one optional next experiment. It never claims what
-// the model understood or why it chose a cube (docs/plan/LESSONS.md).
+// the model understood or why it chose a cube (docs/gameplay.md).
 const REFLECT = "Two cubes were in the room. Did your instruction or clarification reply identify which cube? " +
   "If you already named the intended cube, a clear instruction can still produce an incorrect result.";
 

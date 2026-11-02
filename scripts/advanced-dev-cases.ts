@@ -3,7 +3,7 @@
 import { combinedChallenge, contextRule, coordinatedDelivery } from "../src/lessons/advanced.ts";
 import type { Lesson } from "../src/lessons/lesson.ts";
 import type { Attempt } from "../src/application/attempt.ts";
-import type { DevCase } from "./p1-dev-cases.ts";
+import type { DevCase } from "./basic-dev-cases.ts";
 
 const score = (lesson: Lesson) => (s: Attempt) => {
   const e = lesson.evaluator.evaluate(s.world, s.facts);

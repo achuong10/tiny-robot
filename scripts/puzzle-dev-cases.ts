@@ -5,7 +5,7 @@ import { runPlan } from "../src/domain/world.ts";
 import { firstRoom } from "../src/lessons/first-room.ts";
 import { cubeOn } from "../src/lessons/lesson.ts";
 import { mechanicsDevCases } from "./mechanics-dev-cases.ts";
-import type { DevCase } from "./p1-dev-cases.ts";
+import type { DevCase } from "./basic-dev-cases.ts";
 
 const commands: readonly (readonly [number, string])[] = [
   [31, "Finish A on Dock 2, B on Dock 1 and C on Dock 8. Leave other docks empty."],

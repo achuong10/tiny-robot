@@ -28,4 +28,4 @@ The runtime folders also include the LLVM OpenMP runtime (libomp.dll); its licen
 
 Models are not bundled. Gemma 4 E4B is downloaded only when you choose Download, from google/gemma-4-E4B-it-qat-q4_0-gguf revision 4b4a2c1d584be7264f87aac328a1bc739ce81b6c, under the Apache License 2.0 stated on that model page.
 
-Qwen3 4B Q4_K_M is an optional private comparison candidate, downloaded only when you choose Download, from Qwen/Qwen3-4B-GGUF revision bc640142c66e1fdd12af0bd68f40445458f3869b, under the Apache License 2.0 stated on that model page. Neither model is a claim of release qualification or low-end hardware compatibility.
+Qwen3 4B Q4_K_M is an optional comparison candidate, downloaded only when you choose Download, from Qwen/Qwen3-4B-GGUF revision bc640142c66e1fdd12af0bd68f40445458f3869b, under the Apache License 2.0 stated on that model page. Neither model is a claim of release qualification or low-end hardware compatibility.

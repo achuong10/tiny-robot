@@ -1,7 +1,6 @@
 use serde::Serialize;
 
-// Bundled model catalog. One entry for P3 (Alex, October 24); multipliers are
-// placeholders until frozen qualification sets catalog values. Entries are
+// Bundled model catalog. Score multipliers are provisional. Entries are
 // pinned by immutable URL, byte length and SHA-256; nothing else is fetched.
 
 pub const RUNTIME_BUILD: &str = "b11669";
@@ -64,7 +63,7 @@ pub const CATALOG: &[Model] = &[Model {
     license: "Apache-2.0",
     license_url: "https://huggingface.co/Qwen/Qwen3-4B-GGUF",
     multiplier: 1.0,
-    note: "Private comparison candidate. Earlier development runs completed explicit tasks but did not ask useful questions. Not qualified for Light hardware. Score multiplier is provisional.",
+    note: "Comparison candidate. Earlier development runs completed explicit tasks but did not ask useful questions. Low-end hardware support and score multiplier remain unvalidated.",
     settings: Settings { temperature: 0.7, top_p: 0.8, top_k: 20, min_p: 0.0,
         context_tokens: 4096, max_output_tokens: 768, thinking: false, decoding: "compact/3" },
 }];

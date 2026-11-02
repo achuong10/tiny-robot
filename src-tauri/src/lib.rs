@@ -90,7 +90,7 @@ async fn remove_model(host: State<'_, Host>, id: String) -> Result<(), String> {
 }
 
 // Vulkan first; the CPU runtime is the fallback when Vulkan fails to load or
-// pass the readiness check (Alex, October 24).
+// pass the readiness check.
 #[tauri::command]
 async fn load_model(host: State<'_, Host>, id: String, operation_id: String) -> Result<RuntimeInfo, String> {
     let model = model(&id)?;

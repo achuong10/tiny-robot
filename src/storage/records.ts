@@ -15,7 +15,7 @@ import { knownEvaluator, LESSONS, savedEvaluator } from "../lessons/registry.ts"
 
 // Versioned local records. Turns keep what the attempt actually did, so a
 // saved turn replays from its starting room without inference.
-// Turn version 1 (P3, lesson 1 only) has no session evidence. Version 2 adds
+// Turn version 1 (lesson 1 only) has no session evidence. Version 2 adds
 // the evaluator, the goal and private card shown to the player, cumulative
 // session facts before and after the turn, and any accepted question left
 // unanswered. Sessions version 2 holds turns of either version; scores keep

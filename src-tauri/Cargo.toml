@@ -1,7 +1,7 @@
 [package]
 name = "tiny-robot"
 version = "0.1.0"
-description = "Tiny Robot desktop scaffold"
+description = "A local AI puzzle game about clear instructions and visible results"
 edition = "2021"
 publish = false
 

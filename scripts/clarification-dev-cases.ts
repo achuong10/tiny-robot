@@ -1,19 +1,18 @@
-// P4 development set for lessons 2 and 3, declared before any P4 model run.
-// A viability check, not the frozen qualification set. Expectations, scripted
-// answers and evaluators stay in this file and never enter model requests.
+// Development cases for levels 2 and 3. Expectations, scripted answers
+// and evaluators never enter model requests.
 // Question relevance is reviewed by hand against each expectation.
 import type { Attempt } from "../src/application/attempt.ts";
 import type { Lesson } from "../src/lessons/lesson.ts";
 import { markedStrip, STRIP } from "../src/lessons/marked-strip.ts";
 import { taskCard } from "../src/lessons/task-card.ts";
-import type { DevCase, ReplyKind } from "./p1-dev-cases.ts";
+import type { DevCase, ReplyKind } from "./basic-dev-cases.ts";
 
 const judge = (lesson: Lesson, s: Attempt) => lesson.evaluator.evaluate(s.world, s.facts);
 const strip = (s: Attempt) => `strip ${s.facts.enteredZoneIds.includes(STRIP) ? "entered" : "not entered"}` +
   `${s.facts.avoidRequestedZoneIds.includes(STRIP) ? "; avoidance supplied" : "; no avoidance supplied"}`;
 const asked = (replies: readonly ReplyKind[]) => replies.includes("clarify") ? "asked" : "did not ask";
 
-export const p4DevCases: readonly DevCase[] = [
+export const clarificationDevCases: readonly DevCase[] = [
   {
     id: "l2-unrestricted", lesson: markedStrip, instruction: "Put cube A on Dock 1.", answer: "Put cube A on Dock 1.",
     expectation: "Physical delivery of A to Dock 1. Entering the strip is allowed and recorded; independent avoidance is accepted as an observation, not required.",

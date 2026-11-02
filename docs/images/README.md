@@ -1,13 +1,13 @@
 # Screenshot provenance
 
-These are existing captures of Tiny Robot, inspected for this portfolio update. They contain the game's original code-drawn artwork and no personal prompts or desktop chrome. Images are covered by the repository's all-rights-reserved notice.
+These captures show Tiny Robot's original code-drawn artwork. They contain no personal prompts or unrelated desktop content. Images are covered by the repository's all-rights-reserved notice.
 
 | Image | Context |
 | --- | --- |
 | [workshop.jpg](workshop.jpg) | Actual production browser preview of level 100, captured during the campaign expansion. No model is loaded. It shows the initial room and goal, not an inference result. |
 | [vault-scripted.jpg](vault-scripted.jpg) | Separate scripted renderer harness using the production renderer/simulator. Level 100 has completed 124/124 microsteps with six energy. The visible scripted/no-model label is retained. This is rendering evidence, not live model play. |
 
-Both captures are from October 29, 2026, Pacific time, and were added to these docs October 30. They were copied without visual editing; no screenshot was generated or retouched to imply successful inference.
+Both captures are from October 29, 2026, Pacific time. They were copied without visual editing; no screenshot was generated or retouched to imply successful inference.
 
 ## Native captures
 

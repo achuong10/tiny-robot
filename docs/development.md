@@ -16,7 +16,7 @@ npm run dev
 
 Vite prints its local URL. The browser renders the production room and controls but cannot perform live inference. `fixture` runs scripted deterministic checks, including every puzzle; it is not a model benchmark.
 
-Run commands from the repository root. No absolute developer paths or checked-in local tools are required. A separate source-directory install, checks, browser build, and Windows native build were exercised on the development machine; see [verification](verification.md) for the reused toolchain/cache and clean-machine limits.
+Run commands from the repository root. Generated tools, runtime binaries and models are ignored; a clone contains source only. See [verification](verification.md) for tested configurations and limits.
 
 ## Native Windows development
 
@@ -50,12 +50,13 @@ npm run fetch:artifacts -- llama-win-cpu-x64 llama-win-vulkan-x64 gemma-4-e4b-it
 npm run smoke:inference -- --set puzzles --config gemma4-e4b-vulkan,balanced-vulkan --repeats 1
 ```
 
-The unrestricted `npm run fetch:artifacts` fetches approximately **17.3 GB** of runtime/model candidates. The smoke command itself does not download missing artifacts.
+The unrestricted `npm run fetch:artifacts` fetches approximately **7.70 GB**: the two catalog models and both Windows runtimes. Unknown artifact IDs are rejected before any download. The smoke command itself does not download missing artifacts.
 
 | Set | Purpose |
 | --- | --- |
-| Default development set | Basic delivery, clarification, inability, and continuation |
-| `p4`, `p5` | Earlier lesson and model behavior cases |
+| `basic` | Delivery, ambiguity, inability, and authored continuation |
+| `clarification` | Levels 2–3: route constraints and destination questions |
+| `instructions` (default) | Combined early-level cases with stricter inability and held-cube continuations |
 | `advanced` | Levels 4–6 and constrained continuations |
 | `curriculum` | Initial levels 7–20 development cases |
 | `curriculum-coached` | Separately declared explicit staging following initial failures |

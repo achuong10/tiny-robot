@@ -25,7 +25,7 @@ const turn = (s: Attempt, raw: string, n: number) => {
 const fresh = () => createAttempt(createFirstRoom(), {}, "m1");
 
 describe("score", () => {
-  it("follows the P3 formula and scales by multiplier", () => {
+  it("rewards fewer turns and scales by multiplier", () => {
     expect([1, 2, 3, 4, 5, 6, 9].map(t => turnScore(t, 1))).toEqual([1000, 800, 600, 400, 200, 100, 100]);
     expect(turnScore(2, 1.5)).toBe(1200);
     expect(turnScore(0, 1)).toBe(0);

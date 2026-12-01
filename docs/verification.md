@@ -1,6 +1,6 @@
 # Verification and limitations
 
-Updated November 1, 2026. Tiny Robot is an experimental Windows desktop project. Deterministic checks, historical model observations, and product acceptance are separate evidence.
+Updated November 30, 2026. Tiny Robot is an experimental Windows desktop project. Deterministic checks, historical model observations, and product acceptance are separate evidence.
 
 ## Local checks
 
@@ -13,11 +13,20 @@ Run from the repository root; see [development](development.md) for prerequisite
 | `npm run fixture` | Passed: 104 deterministic scenarios plus retained cross-turn route history |
 | `npm run test:native -- --offline --locked` | Passed: 14 Rust tests on Windows x64 |
 | `npm run build:desktop -- --ci -- --offline --locked` | Windows executable built using the installed toolchain and runtime artifacts |
+| `npm run package:windows -- --ci -- --offline --locked` | Unsigned Windows x64 NSIS preview built with bundled CPU/Vulkan runtimes, app-local Microsoft C++ libraries, and dependency notices |
 | `npm audit` | No known npm vulnerabilities reported |
 
 Coverage includes simulator rules, all puzzle witnesses, intermediate saves/replay, comparison reconstruction, observation privacy, response validation, lifecycle/cancellation, equipment effects, renderer microsteps, and React effects. Developer-download checks cover checksum/length rejection, interrupted transfers, HTTP errors, and failed file replacement. Fixtures and synthetic tests do not measure model capability.
 
-Native checks reuse the development machine's Rust toolchain, Cargo cache, Windows prerequisites, and pinned runtime files. No models or runtimes were downloaded. A previous separate-source install/build also passed on this machine; a clean-machine install remains unverified.
+Native checks reuse the development machine's Rust toolchain, Cargo cache, Windows prerequisites, and pinned runtime files. No models or AI runtimes were downloaded during the November 30 checks; Tauri fetched its pinned NSIS packaging tools. A previous separate-source install/build also passed on this machine; a clean-machine install remains unverified.
+
+## Windows preview packaging
+
+The November 30 preview includes the app, both pinned llama.cpp runtimes, Microsoft C++ redistributable DLLs beside each executable, and original/third-party dependency notices. Models remain separate explicit downloads. The installer is unsigned; see [installation](install.md) for access and requirements.
+
+An installer with the same resources and application source, but a separate review name and app-data identity, was installed on the development Windows desktop. Both packaged runtimes started with `--version`. An existing Gemma 4 E4B file was SHA-256 checked before reuse without downloading. The installed app loaded it on Vulkan and completed the documented level 1 instruction: seven microsteps, 33 energy, goal met, score 1000. The turn and best score were saved. Closing the window left no app or llama-server process running. The normal player profile was not used.
+
+This isolates the packaging journey and preserves existing saves; it does not prove a clean PC, unsigned-installer acceptance, model-download delivery, or full-campaign behavior. The public preview retains those limits.
 
 ## Native interaction
 
@@ -61,7 +70,7 @@ The [README image](images/workshop.jpg) is a browser preview with no model loade
 
 ## Public source content
 
-The candidate files and 437 distinct historical blobs across 18 locally reachable commits were scanned for common credential formats, credential-bearing URLs, and personal Windows/Unix paths; no matches were found. Reachable history contains no model weights, executable runtimes, environment files, or private-key files. Commit identities use GitHub noreply addresses. This bounded scan does not establish the contents of unreachable objects, other clones, or remote-only references.
+On November 1, the candidate files and 437 distinct historical blobs across 18 locally reachable commits were scanned for common credential formats, credential-bearing URLs, and personal Windows/Unix paths; no matches were found. That reachable history contained no model weights, executable runtimes, environment files, or private-key files. Commit identities used GitHub noreply addresses. This bounded historical scan does not establish the contents of later commits, unreachable objects, other clones, or remote-only references.
 
 Original source and artwork remain all rights reserved. Dependencies, bundled runtime components, and separately downloaded models retain their own terms; see [LICENSE](../LICENSE) and [third-party notices](../src-tauri/notices/THIRD-PARTY-NOTICES.txt). Public source availability grants no open-source reuse license.
 
@@ -71,4 +80,4 @@ Original source and artwork remain all rights reserved. Dependencies, bundled ru
 - Low-end hardware and model qualification remain open. Qwen3 is a comparison candidate; both score multipliers are provisional 1.0.
 - Newer levels lack complete CPU, installed-native, network-disabled, and intended-user difficulty coverage.
 - Accessibility validation remains incomplete, including screen-reader behavior and broader native zoom/high-contrast coverage.
-- Clean-machine installation, current full-campaign lifecycle testing, public installer distribution, and educational effectiveness remain unverified.
+- Clean-machine installation, current full-campaign lifecycle testing, and educational effectiveness remain unverified.

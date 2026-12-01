@@ -2,6 +2,11 @@
   "$schema": "https://schema.tauri.app/config/2",
   "bundle": {
     "resources": {
+      "../LICENSE": "LICENSE.txt",
+      "../.tools/windows-crt/DEPENDENCY-NOTICES.txt": "DEPENDENCY-NOTICES.txt",
+      "../.tools/windows-crt/app/*.dll": "./",
+      "../.tools/windows-crt/cpu/*.dll": "runtime/cpu/",
+      "../.tools/windows-crt/vulkan/*.dll": "runtime/vulkan/",
       "../.tools/llama/b11669-win-vulkan-x64/llama-server.exe": "runtime/vulkan/llama-server.exe",
       "../.tools/llama/b11669-win-vulkan-x64/llama-server-impl.dll": "runtime/vulkan/llama-server-impl.dll",
       "../.tools/llama/b11669-win-vulkan-x64/llama-common.dll": "runtime/vulkan/llama-common.dll",

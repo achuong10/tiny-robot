@@ -20,8 +20,15 @@ if (existsSync(join(cargo, "bin")) && existsSync(rustup)) {
 const require = createRequire(import.meta.url);
 const cli = join(dirname(require.resolve("@tauri-apps/cli/package.json")), "tauri.js");
 const nativeTest = process.argv[2] === "test-native";
-const result = spawnSync(nativeTest ? (process.platform === "win32" ? "cargo.exe" : "cargo") : process.execPath,
-  nativeTest ? ["test", "--manifest-path", join(root, "src-tauri", "Cargo.toml"), ...process.argv.slice(3)] : [cli, ...process.argv.slice(2)], {
+const metadata = process.argv[2] === "metadata";
+if (process.argv.includes("--offline")) env.CARGO_NET_OFFLINE = "true";
+if (process.platform === "win32" && ["dev", "build"].includes(process.argv[2])) {
+  const prepared = spawnSync(process.execPath, [join(root, "scripts/prepare-windows.mjs")], { cwd: root, env, stdio: "inherit" });
+  if (prepared.status !== 0) process.exit(prepared.status ?? 1);
+}
+const cargoArgs = metadata ? ["metadata", "--format-version", "1", "--filter-platform", "x86_64-pc-windows-msvc", "--locked"] : ["test", ...process.argv.slice(3)];
+const result = spawnSync(nativeTest || metadata ? (process.platform === "win32" ? "cargo.exe" : "cargo") : process.execPath,
+  nativeTest || metadata ? [...cargoArgs, "--manifest-path", join(root, "src-tauri", "Cargo.toml")] : [cli, ...process.argv.slice(2)], {
   cwd: root, env, stdio: "inherit",
 });
 if (result.error) console.error(result.error.message);

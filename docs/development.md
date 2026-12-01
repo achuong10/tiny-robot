@@ -37,7 +37,9 @@ npm run build:desktop
 npm run package:windows
 ```
 
-`build:desktop` builds without an installer. On Windows its output is `src-tauri/target/release/tiny-robot.exe`. `package:windows` builds an unsigned per-user NSIS installer under `src-tauri/target/release/bundle/nsis/`; first use may fetch Tauri's NSIS tools. Private development packaging has been tested; no public release or clean-machine compatibility is implied.
+`build:desktop` builds without an installer. On Windows its output is `src-tauri/target/release/tiny-robot.exe`. `package:windows` builds an unsigned per-user NSIS installer under `src-tauri/target/release/bundle/nsis/`; first use may fetch Tauri's NSIS tools. The [Windows preview](install.md) is distributed through GitHub Releases; clean-machine compatibility remains unverified.
+
+Windows build/dev commands first run `scripts/prepare-windows.mjs`. It locates the installed Visual Studio x64 C++ redistributables with `vswhere`, stages app-local DLLs under ignored `.tools/windows-crt`, and generates dependency notices from installed npm packages and locked Cargo metadata. The installer places the libraries beside the app and each runtime so a separate C++ runtime installation is not required. Keep Visual Studio redistributables serviced and rebuild releases to deliver updates. The helper fails on missing license texts; version-specific upstream notices are retained under `src-tauri/notices/licenses/`. Review those whenever dependencies change. Use licensed Visual Studio Build Tools and its redistribution terms. No binaries or generated notices belong in Git.
 
 Models live in `%LOCALAPPDATA%\com.geckoroad.tinyrobot\models`; saves live in `%APPDATA%\com.geckoroad.tinyrobot\save`. Uninstall retains both. Closing the game stops inference and its child runtime; there is no background/tray inference mode.
 

@@ -2,7 +2,7 @@
 
 A local AI puzzle game about giving clear instructions, checking the result, and trying again.
 
-An independent project showcased by Gecko Road.
+An independent project showcased by [Gecko Road](https://geckoroad.com/projects/tiny-robot/).
 
 Tell a robot which cubes to deliver, explain the constraints, and watch a local language model propose its next actions. The game validates the proposal, simulates each step, and scores the actual outcome. Revise your wording or compare models from the same starting room.
 
@@ -10,7 +10,9 @@ Tell a robot which cubes to deliver, explain the constraints, and watch a local 
 
 *Actual browser preview of level 100. No model is loaded in this capture; live inference runs in the desktop app.*
 
-**Status:** experimental desktop project, tested on Windows x64. Source is provided for portfolio review; no public installer release or Linux/macOS support is claimed.
+**[Download for Windows](https://github.com/achuong10/tiny-robot/releases/download/v0.1.0-preview.1/Tiny-Robot-0.1.0-Windows-x64-Setup.exe)** · [Install and first play](docs/install.md) · [Release notes and checksums](https://github.com/achuong10/tiny-robot/releases/tag/v0.1.0-preview.1)
+
+**Status:** free experimental Windows x64 preview. The unsigned installer includes the app and CPU/Vulkan runtimes; download your chosen model separately inside the app (2.50-5.15 GB). No developer tools or account needed. Clean-machine installation and Linux/macOS support remain unverified.
 
 ## What it does
 
@@ -59,6 +61,7 @@ Read [verification](docs/verification.md) for methods, preserved failures, nativ
 
 ## Explore
 
+- [Install the Windows preview](docs/install.md)
 - [Gameplay and level progression](docs/gameplay.md)
 - [Real native demonstration](docs/demonstration.md)
 - [Puzzle campaign and complete level 31–100 index](docs/puzzles.md)
@@ -69,6 +72,6 @@ Read [verification](docs/verification.md) for methods, preserved failures, nativ
 
 ## Rights
 
-Copyright © 2026 achuong10. **All rights reserved.** This is a source-available portfolio project, with no open-source reuse license granted. See [LICENSE](LICENSE).
+Copyright © 2026 achuong10. **All rights reserved.** You may install and run official releases for your own use. Source is available for inspection, with no open-source reuse license granted. See [LICENSE](LICENSE).
 
 Dependencies, llama.cpp, and separately downloaded models retain their own terms. Runtime/model notices are in [THIRD-PARTY-NOTICES.txt](src-tauri/notices/THIRD-PARTY-NOTICES.txt).

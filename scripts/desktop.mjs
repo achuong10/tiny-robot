@@ -26,9 +26,10 @@ if (process.platform === "win32" && ["dev", "build"].includes(process.argv[2])) 
   const prepared = spawnSync(process.execPath, [join(root, "scripts/prepare-windows.mjs")], { cwd: root, env, stdio: "inherit" });
   if (prepared.status !== 0) process.exit(prepared.status ?? 1);
 }
-const cargoArgs = metadata ? ["metadata", "--format-version", "1", "--filter-platform", "x86_64-pc-windows-msvc", "--locked"] : ["test", ...process.argv.slice(3)];
+const manifestArgs = ["--manifest-path", join(root, "src-tauri", "Cargo.toml")];
+const cargoArgs = metadata ? ["metadata", "--format-version", "1", "--filter-platform", "x86_64-pc-windows-msvc", "--locked", ...manifestArgs] : ["test", ...manifestArgs, ...process.argv.slice(3)];
 const result = spawnSync(nativeTest || metadata ? (process.platform === "win32" ? "cargo.exe" : "cargo") : process.execPath,
-  nativeTest || metadata ? [...cargoArgs, "--manifest-path", join(root, "src-tauri", "Cargo.toml")] : [cli, ...process.argv.slice(2)], {
+  nativeTest || metadata ? cargoArgs : [cli, ...process.argv.slice(2)], {
   cwd: root, env, stdio: "inherit",
 });
 if (result.error) console.error(result.error.message);

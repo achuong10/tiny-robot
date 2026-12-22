@@ -1,5 +1,7 @@
 # Tiny Robot
 
+[![Tests](https://github.com/achuong10/tiny-robot/actions/workflows/tests.yml/badge.svg)](https://github.com/achuong10/tiny-robot/actions/workflows/tests.yml)
+
 A local AI puzzle game about giving clear instructions, checking the result, and trying again.
 
 An independent project showcased by [Gecko Road](https://geckoroad.com/projects/tiny-robot/).

@@ -26,7 +26,7 @@ Keep package-lock.json and src-tauri/Cargo.lock consistent with dependency chang
 - Use streaming requests: on build b11669, aborting a non-streamed request does not stop generation.
 - For non-thinking runs pass --reasoning off with --reasoning-budget 0; Gemma 4 otherwise generates hidden thought tokens before constrained JSON.
 - No unrequested model downloads, telemetry, cloud fallback or public release.
-- No GitHub Actions workflows consuming minutes without Alex's approval.
+- No GitHub Actions workflows consuming minutes without Alex's approval. Alex approved `.github/workflows/tests.yml` on December 22, 2026.
 - Keep generated outputs, models, local tools and personal input out of Git. Curated documentation screenshots may live in docs/images/ with capture provenance.
 - Use original or licensed assets; no employer/client material. Final creative and release approval remain Alex's.
 - Do not commit or push unless requested.

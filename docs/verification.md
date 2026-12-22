@@ -16,6 +16,8 @@ Run from the repository root; see [development](development.md) for prerequisite
 | `npm run package:windows -- --ci -- --offline --locked` | Unsigned Windows x64 NSIS preview built with bundled CPU/Vulkan runtimes, app-local Microsoft C++ libraries, and dependency notices |
 | `npm audit` | No known npm vulnerabilities reported |
 
+GitHub Actions repeats the first three checks on Linux and the Rust tests on Windows for every pull request and every push to `main`. It downloads no model or llama.cpp runtime and builds no installer, so it does not cover real inference or packaging.
+
 Coverage includes simulator rules, all puzzle witnesses, intermediate saves/replay, comparison reconstruction, observation privacy, response validation, lifecycle/cancellation, equipment effects, renderer microsteps, and React effects. Developer-download checks cover checksum/length rejection, interrupted transfers, HTTP errors, and failed file replacement. Fixtures and synthetic tests do not measure model capability.
 
 Native checks reuse the development machine's Rust toolchain, Cargo cache, Windows prerequisites, and pinned runtime files. No models or AI runtimes were downloaded during the November 30 checks; Tauri fetched its pinned NSIS packaging tools. A previous separate-source install/build also passed on this machine; a clean-machine install remains unverified.

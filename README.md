@@ -1,6 +1,6 @@
 # Tiny Robot
 
-[![Tests](https://github.com/achuong10/tiny-robot/actions/workflows/tests.yml/badge.svg)](https://github.com/achuong10/tiny-robot/actions/workflows/tests.yml)
+[![Tests](https://github.com/alx-chuong/tiny-robot/actions/workflows/tests.yml/badge.svg)](https://github.com/alx-chuong/tiny-robot/actions/workflows/tests.yml)
 
 A local AI puzzle game about giving clear instructions, checking the result, and trying again.
 
@@ -12,7 +12,7 @@ Tell a robot which cubes to deliver, explain the constraints, and watch a local 
 
 *Actual browser preview of level 100. No model is loaded in this capture; live inference runs in the desktop app.*
 
-**[Download for Windows](https://github.com/achuong10/tiny-robot/releases/download/v0.1.0-preview.1/Tiny-Robot-0.1.0-Windows-x64-Setup.exe)** · [Install and first play](docs/install.md) · [Release notes and checksums](https://github.com/achuong10/tiny-robot/releases/tag/v0.1.0-preview.1)
+**[Download for Windows](https://github.com/alx-chuong/tiny-robot/releases/download/v0.1.0-preview.1/Tiny-Robot-0.1.0-Windows-x64-Setup.exe)** · [Install and first play](docs/install.md) · [Release notes and checksums](https://github.com/alx-chuong/tiny-robot/releases/tag/v0.1.0-preview.1)
 
 **Status:** free experimental Windows x64 preview. The unsigned installer includes the app and CPU/Vulkan runtimes; download your chosen model separately inside the app (2.50-5.15 GB). No developer tools or account needed. Clean-machine installation and Linux/macOS support remain unverified.
 

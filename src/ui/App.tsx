@@ -10,7 +10,7 @@ import type { Card, Lesson } from "../lessons/lesson.ts";
 import { observe } from "../lessons/observation.ts";
 import { LESSONS, lessonById, savedLesson } from "../lessons/registry.ts";
 import type { Mood } from "../rendering/scene.ts";
-import { addTurn, emptyProgress, emptySessions, evidenceTurn, parseProgress, parseSessions, recordBest, replayAdvance, replayFinished as finishedReplay, replayFrames, replayWorld as replayShown, sameRequestContract, supportedTurn } from "../storage/records.ts";
+import { addTurn, emptyProgress, emptySessions, evidenceTurn, parseProgress, parseSessions, playReplay, recordBest, replayAdvance, replayFinished as finishedReplay, replayFrames, replayWorld as replayShown, sameRequestContract, supportedTurn } from "../storage/records.ts";
 import type { Progress, Replay, Sessions, TurnRecord } from "../storage/records.ts";
 import { RoomView } from "./RoomView.tsx";
 import { turnControls } from "./turn-controls.ts";
@@ -339,7 +339,9 @@ export function App() {
   const startReplay = (record: TurnRecord) => {
     const frames = replayFrames(record);
     if (!frames || busy) return;
-    setReplay({ record, frames, index: 0 });
+    const start: Replay = { record, frames, index: 0 };
+    // A room already showing the starting world will not report it again.
+    setReplay(settled === roomWorld ? playReplay(start, settled) : start);
   };
   const leaveReplay = () => {
     setReplay(null);

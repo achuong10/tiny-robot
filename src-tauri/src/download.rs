@@ -120,8 +120,7 @@ async fn fetch(app: &AppHandle, http: &reqwest::Client, partial: &Path, model: &
         }
     }
     emit(received, "verifying");
-    file.sync_all().await.map_err(|e| e.to_string())?;
-    drop(file);
+    finish(file).await?;
     let digest = hex::encode(hasher.finalize());
     if received != model.bytes || digest != model.sha256 {
         return Err("The downloaded file did not match the catalog checksum.".into());
@@ -129,8 +128,35 @@ async fn fetch(app: &AppHandle, http: &reqwest::Client, partial: &Path, model: &
     Ok(())
 }
 
+// Writes finish on a background thread. Only flush returns the error of the
+// last one; sync_all alone would report a short file as saved.
+async fn finish(mut file: tokio::fs::File) -> Result<(), String> {
+    file.flush().await.map_err(|e| format!("Could not write the model file: {e}"))?;
+    file.sync_all().await.map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
+    // Windows refuses a write to a range another handle has locked, but still
+    // syncs the file, so the failed write is the only sign of the missing bytes.
+    #[cfg(windows)]
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_failed_last_write_is_reported_instead_of_a_saved_file() {
+        use tokio::io::AsyncWriteExt;
+        let path = std::env::temp_dir().join(format!("tiny-robot-write-{}-{}", std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        let mut file = tokio::fs::File::create(&path).await.unwrap();
+        let other = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+        other.lock().unwrap();
+        file.write_all(b"last chunk").await.unwrap();
+        let finished = super::finish(file).await;
+        drop(other);
+        let written = std::fs::metadata(&path).unwrap().len();
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(written, 0);
+        assert!(finished.unwrap_err().starts_with("Could not write the model file: "));
+    }
+
     #[test]
     fn removal_is_scoped_to_the_catalog_model_and_keeps_saved_records() {
         let root = std::env::temp_dir().join(format!("tiny-robot-remove-{}-{}", std::process::id(),

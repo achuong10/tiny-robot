@@ -1,6 +1,6 @@
 # Verification and limitations
 
-Updated November 30, 2026. Tiny Robot is an experimental Windows desktop project. Deterministic checks, historical model observations, and product acceptance are separate evidence.
+Updated December 24, 2026. Tiny Robot is an experimental Windows desktop project. Deterministic checks, historical model observations, and product acceptance are separate evidence.
 
 ## Local checks
 
@@ -8,19 +8,21 @@ Run from the repository root; see [development](development.md) for prerequisite
 
 | Check | Latest result |
 | --- | --- |
-| `npm run check` | Passed: TypeScript, 502 tests across 15 files, documentation links and fences |
+| `npm run check` | Passed: TypeScript, 505 tests across 16 files, documentation links and fences |
 | `npm run build` | Passed: production browser bundle |
 | `npm run fixture` | Passed: 104 deterministic scenarios plus retained cross-turn route history |
-| `npm run test:native -- --offline --locked` | Passed: 14 Rust tests on Windows x64 |
-| `npm run build:desktop -- --ci -- --offline --locked` | Windows executable built using the installed toolchain and runtime artifacts |
-| `npm run package:windows -- --ci -- --offline --locked` | Unsigned Windows x64 NSIS preview built with bundled CPU/Vulkan runtimes, app-local Microsoft C++ libraries, and dependency notices |
+| `npm run test:native -- --locked` | Passed: 15 Rust tests on Windows x64 |
+| `npm run build:desktop -- --ci -- --offline --locked` | November 30: Windows executable built using the installed toolchain and runtime artifacts |
+| `npm run package:windows -- --ci -- --offline --locked` | November 30: unsigned Windows x64 NSIS preview built with bundled CPU/Vulkan runtimes, app-local Microsoft C++ libraries, and dependency notices |
 | `npm audit` | No known npm vulnerabilities reported |
+
+The desktop build and installer were not repeated after November 30. The public preview therefore does not contain the December 24 fixes for replay start and for reporting a failed last write of a model download.
 
 GitHub Actions repeats the first three checks on Linux and the Rust tests on Windows for every pull request and every push to `main`. It downloads no model or llama.cpp runtime and builds no installer, so it does not cover real inference or packaging.
 
 Coverage includes simulator rules, all puzzle witnesses, intermediate saves/replay, comparison reconstruction, observation privacy, response validation, lifecycle/cancellation, equipment effects, renderer microsteps, and React effects. Developer-download checks cover checksum/length rejection, interrupted transfers, HTTP errors, and failed file replacement. Fixtures and synthetic tests do not measure model capability.
 
-Native checks reuse the development machine's Rust toolchain, Cargo cache, Windows prerequisites, and pinned runtime files. No models or AI runtimes were downloaded during the November 30 checks; Tauri fetched its pinned NSIS packaging tools. A previous separate-source install/build also passed on this machine; a clean-machine install remains unverified.
+The November 30 builds reused the development machine's Rust toolchain, Cargo cache, Windows prerequisites, and pinned runtime files. No models or AI runtimes were downloaded for them; Tauri fetched its pinned NSIS packaging tools. The December 24 Rust tests ran with the bundled runtimes left out of the build configuration, as on GitHub Actions. A previous separate-source install/build also passed on this machine; a clean-machine install remains unverified.
 
 ## Windows preview packaging
 

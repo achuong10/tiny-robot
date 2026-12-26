@@ -74,6 +74,6 @@ Read [verification](docs/verification.md) for methods, preserved failures, nativ
 
 ## Rights
 
-Copyright © 2026 achuong10. **All rights reserved.** You may install and run official releases for your own use. Source is available for inspection, with no open-source reuse license granted. See [LICENSE](LICENSE).
+Copyright © 2026 alx-chuong. **All rights reserved.** You may install and run official releases for your own use. Source is available for inspection, with no open-source reuse license granted. See [LICENSE](LICENSE).
 
 Dependencies, llama.cpp, and separately downloaded models retain their own terms. Runtime/model notices are in [THIRD-PARTY-NOTICES.txt](src-tauri/notices/THIRD-PARTY-NOTICES.txt).
